@@ -1,0 +1,787 @@
+// lib/screens/auth/registration_screen.dart
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/utils/file_picker_helper.dart';
+import '../../providers/registration_provider.dart';
+import '../../widgets/common/custom_button.dart';
+import '../../widgets/common/custom_textfield.dart';
+import '../../widgets/common/file_preview_widget.dart';
+import 'verification_pending_screen.dart';
+
+class RegistrationScreen extends ConsumerStatefulWidget {
+  const RegistrationScreen({super.key});
+
+  @override
+  ConsumerState<RegistrationScreen> createState() => _RegistrationScreenState();
+}
+
+class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
+  final _pageController = PageController();
+
+  // Controllers
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _passwordController;
+  late final TextEditingController _plateController;
+  late final TextEditingController _modelController;
+  late final TextEditingController _yearController;
+
+  @override
+  void initState() {
+    super.initState();
+    final state = ref.read(registrationProvider);
+
+    _nameController = TextEditingController(text: state.fullName);
+    _emailController = TextEditingController(text: state.email);
+    _phoneController = TextEditingController(text: state.phone);
+    _passwordController = TextEditingController(text: state.password);
+    _plateController = TextEditingController(text: state.licensePlate);
+    _modelController = TextEditingController(text: state.vehicleModel);
+    _yearController = TextEditingController(text: state.vehicleYear);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _passwordController.dispose();
+    _plateController.dispose();
+    _modelController.dispose();
+    _yearController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(registrationProvider);
+    final notifier = ref.read(registrationProvider.notifier);
+
+    // Listen for submission success
+    ref.listen(registrationProvider, (previous, next) {
+      if (next.isSubmitted && !next.isLoading) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const VerificationPendingScreen()),
+        );
+      }
+
+      if (next.error != null && next.error != previous?.error) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next.error!),
+            backgroundColor: AppColors.danger,
+            behavior: SnackBarBehavior.floating,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
+    });
+
+    return Scaffold(
+      backgroundColor: AppColors.light,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: AppColors.dark),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'Registro de Conductor',
+          style: GoogleFonts.inter(
+            color: AppColors.dark,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              children: [
+                _buildStepIndicator(
+                    0, 'Personal', Icons.person_outline, state, notifier),
+                _buildStepLine(0, state),
+                _buildStepIndicator(
+                    1, 'Vehículo', Icons.local_shipping, state, notifier),
+                _buildStepLine(1, state),
+                _buildStepIndicator(
+                    2, 'Documentos', Icons.folder_open, state, notifier),
+              ],
+            ),
+          ),
+          Expanded(
+            child: PageView(
+              controller: _pageController,
+              physics: const NeverScrollableScrollPhysics(),
+              onPageChanged: (index) => notifier.goToStep(index),
+              children: [
+                _buildPersonalInfoPage(state, notifier),
+                _buildVehicleInfoPage(state, notifier),
+                _buildDocumentsPage(state, notifier),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepIndicator(int step, String label, IconData icon,
+      RegistrationState state, RegistrationNotifier notifier) {
+    final isActive = state.currentStep >= step;
+    final isCurrent = state.currentStep == step;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          if (step < state.currentStep) {
+            notifier.goToStep(step);
+            _pageController.jumpToPage(step);
+          }
+        },
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: isActive ? AppColors.primary : AppColors.light,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isActive ? AppColors.primary : AppColors.surface,
+                  width: 2,
+                ),
+                boxShadow: isCurrent
+                    ? [
+                        BoxShadow(
+                            color: AppColors.primary.withOpacity(0.3),
+                            blurRadius: 8,
+                            spreadRadius: 2)
+                      ]
+                    : null,
+              ),
+              child: Icon(icon,
+                  color: isActive ? AppColors.white : AppColors.surface),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
+                color: isActive ? AppColors.primary : AppColors.surface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepLine(int step, RegistrationState state) {
+    return Container(
+      width: 40,
+      height: 2,
+      color: state.currentStep > step
+          ? AppColors.primary
+          : AppColors.surface.withOpacity(0.3),
+    );
+  }
+
+  Widget _buildPersonalInfoPage(
+      RegistrationState state, RegistrationNotifier notifier) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Información Personal',
+            style: GoogleFonts.inter(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: AppColors.dark),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Complete sus datos básicos para crear la cuenta',
+            style: GoogleFonts.inter(color: AppColors.surface),
+          ),
+          const SizedBox(height: 24),
+          CustomTextField(
+            label: 'Nombre Completo',
+            hint: 'Ej: Juan Pérez López',
+            controller: _nameController,
+            prefixIcon: Icons.person_outline,
+            onChanged: notifier.setFullName,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Correo Electrónico',
+            hint: 'ejemplo@email.com',
+            controller: _emailController,
+            prefixIcon: Icons.email_outlined,
+            keyboardType: TextInputType.emailAddress,
+            onChanged: notifier.setEmail,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Teléfono',
+            hint: '70000000',
+            controller: _phoneController,
+            prefixIcon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: notifier.setPhone,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Contraseña',
+            hint: 'Mínimo 6 caracteres',
+            controller: _passwordController,
+            prefixIcon: Icons.lock_outline,
+            obscureText: true,
+            onChanged: notifier.setPassword,
+          ),
+          const SizedBox(height: 32),
+          CustomButton(
+            text: 'Continuar',
+            onPressed: state.isPersonalInfoValid
+                ? () {
+                    _pageController.nextPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    );
+                  }
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVehicleInfoPage(
+      RegistrationState state, RegistrationNotifier notifier) {
+    final vehicleTypes = [
+      'Moto',
+      'Torito',
+      'Automóvil',
+      'Vagoneta',
+      'Minivan',
+      'Camioneta',
+      'Bicicleta'
+    ];
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Información del Vehículo',
+            style: GoogleFonts.inter(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: AppColors.dark),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Detalles del vehículo que usará para entregas',
+            style: GoogleFonts.inter(color: AppColors.surface),
+          ),
+          const SizedBox(height: 24),
+          _buildVehicleTypeDropdown(state, notifier, vehicleTypes),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Placa del Vehículo',
+            hint: 'ABC-1234',
+            controller: _plateController,
+            prefixIcon: Icons.confirmation_number_outlined,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: notifier.setLicensePlate,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Modelo del Vehículo',
+            hint: 'Ej: Toyota Hilux 2020',
+            controller: _modelController,
+            prefixIcon: Icons.directions_car_outlined,
+            onChanged: notifier.setVehicleModel,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Año del Vehículo',
+            hint: '2020',
+            controller: _yearController,
+            prefixIcon: Icons.calendar_today_outlined,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            onChanged: notifier.setVehicleYear,
+          ),
+          const SizedBox(height: 32),
+          Row(
+            children: [
+              Expanded(
+                child: CustomButton(
+                  text: 'Atrás',
+                  onPressed: () {
+                    _pageController.previousPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    );
+                  },
+                  isOutlined: true,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomButton(
+                  text: 'Continuar',
+                  onPressed: state.isVehicleInfoValid
+                      ? () {
+                          _pageController.nextPage(
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                          );
+                        }
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVehicleTypeDropdown(RegistrationState state,
+      RegistrationNotifier notifier, List<String> types) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Tipo de Vehículo',
+          style: GoogleFonts.inter(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.dark,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.surface.withOpacity(0.2)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: state.vehicleType.isEmpty ? null : state.vehicleType,
+              hint: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text('Seleccione tipo de vehículo',
+                    style: GoogleFonts.inter(color: AppColors.surface)),
+              ),
+              isExpanded: true,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              items: types
+                  .map((type) => DropdownMenuItem(
+                        value: type,
+                        child: Text(type, style: GoogleFonts.inter()),
+                      ))
+                  .toList(),
+              onChanged: (value) => notifier.setVehicleType(value ?? ''),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDocumentsPage(
+      RegistrationState state, RegistrationNotifier notifier) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Documentos Requeridos',
+            style: GoogleFonts.inter(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: AppColors.dark),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Suba fotos claras de sus documentos',
+            style: GoogleFonts.inter(color: AppColors.surface),
+          ),
+          const SizedBox(height: 24),
+
+          // Document 1: License Front
+          _buildDocumentCard(
+            title: 'Licencia de Conducir - Frente',
+            subtitle: 'Foto clara del anverso',
+            icon: Icons.badge_outlined,
+            file: state.driversLicenseFront,
+            onPick: () => _pickDocument(notifier.setDriversLicenseFront),
+            onRemove: () => notifier.setDriversLicenseFront(File('')),
+            onPreview: state.driversLicenseFront != null
+                ? () => _showPreview(
+                    context, state.driversLicenseFront!, 'Licencia - Frente')
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // Document 2: License Back
+          _buildDocumentCard(
+            title: 'Licencia de Conducir - Reverso',
+            subtitle: 'Foto clara del reverso',
+            icon: Icons.badge_outlined,
+            file: state.driversLicenseBack,
+            onPick: () => _pickDocument(notifier.setDriversLicenseBack),
+            onRemove: () => notifier.setDriversLicenseBack(File('')),
+            onPreview: state.driversLicenseBack != null
+                ? () => _showPreview(
+                    context, state.driversLicenseBack!, 'Licencia - Reverso')
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // Document 3: Vehicle Registration
+          _buildDocumentCard(
+            title: 'Registro del Vehículo',
+            subtitle: 'Tarjeta de rodaje o SOAT',
+            icon: Icons.article_outlined,
+            file: state.vehicleRegistration,
+            onPick: () => _pickDocument(notifier.setVehicleRegistration),
+            onRemove: () => notifier.setVehicleRegistration(File('')),
+            onPreview: state.vehicleRegistration != null
+                ? () => _showPreview(
+                    context, state.vehicleRegistration!, 'Registro Vehicular')
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // Document 4: Insurance
+          _buildDocumentCard(
+            title: 'Certificado de Seguro',
+            subtitle: 'Póliza de seguro vigente',
+            icon: Icons.shield_outlined,
+            file: state.insuranceCertificate,
+            onPick: () => _pickDocument(notifier.setInsuranceCertificate),
+            onRemove: () => notifier.setInsuranceCertificate(File('')),
+            onPreview: state.insuranceCertificate != null
+                ? () => _showPreview(
+                    context, state.insuranceCertificate!, 'Seguro Vehicular')
+                : null,
+          ),
+
+          const SizedBox(height: 32),
+          Row(
+            children: [
+              Expanded(
+                child: CustomButton(
+                  text: 'Atrás',
+                  onPressed: () {
+                    _pageController.previousPage(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                    );
+                  },
+                  isOutlined: true,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CustomButton(
+                  text: state.isLoading ? 'Enviando...' : 'Enviar Solicitud',
+                  onPressed: state.areDocumentsComplete && !state.isLoading
+                      ? () => notifier.submitRegistration()
+                      : null,
+                  isLoading: state.isLoading,
+                  color: AppColors.success,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// NEW: Build document card with preview capability
+  Widget _buildDocumentCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required File? file,
+    required VoidCallback onPick,
+    required VoidCallback onRemove,
+    VoidCallback? onPreview,
+  }) {
+    final hasFile = file != null && file.path.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: hasFile ? AppColors.success.withOpacity(0.05) : AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color:
+              hasFile ? AppColors.success : AppColors.surface.withOpacity(0.2),
+          width: hasFile ? 2 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header row
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: hasFile
+                      ? AppColors.success.withOpacity(0.1)
+                      : AppColors.primary.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  hasFile ? Icons.check_circle : icon,
+                  color: hasFile ? AppColors.success : AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: hasFile ? AppColors.success : AppColors.dark,
+                      ),
+                    ),
+                    Text(
+                      hasFile ? 'Documento cargado' : subtitle,
+                      style: GoogleFonts.inter(
+                        color: hasFile ? AppColors.success : AppColors.surface,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (hasFile) ...[
+                // Preview button
+                if (onPreview != null)
+                  IconButton(
+                    onPressed: onPreview,
+                    icon:
+                        const Icon(Icons.visibility, color: AppColors.primary),
+                    tooltip: 'Ver documento',
+                  ),
+                // Remove button
+                IconButton(
+                  onPressed: onRemove,
+                  icon: const Icon(Icons.close, color: AppColors.danger),
+                  tooltip: 'Eliminar',
+                ),
+              ] else
+                // Pick button
+                IconButton(
+                  onPressed: onPick,
+                  icon: const Icon(Icons.camera_alt, color: AppColors.primary),
+                  tooltip: 'Tomar foto',
+                ),
+            ],
+          ),
+
+          // Preview thumbnail when document exists
+          if (hasFile) ...[
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: onPreview,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  file!,
+                  height: 120,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) {
+                    return Container(
+                      height: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.broken_image,
+                                color: Colors.grey[400], size: 40),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No se puede previsualizar',
+                              style: GoogleFonts.inter(color: Colors.grey[600]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// NEW: Show full screen preview
+  void _showPreview(BuildContext context, File file, String title) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.8,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[50],
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              // Image preview
+              Flexible(
+                child: InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 4.0,
+                  child: Image.file(
+                    file,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.error_outline,
+                                size: 64, color: Colors.grey[400]),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Error al cargar imagen',
+                              style: GoogleFonts.inter(color: Colors.grey[600]),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              // Footer with file info
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[50],
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(20),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.image, color: Colors.grey[600]),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        file.path.split('/').last,
+                        style: GoogleFonts.inter(
+                          color: Colors.grey[600],
+                          fontSize: 12,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      _formatFileSize(file.lengthSync()),
+                      style: GoogleFonts.inter(
+                        color: Colors.grey[600],
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Future<void> _pickDocument(Function(File) onPicked) async {
+    final picked = await FilePickerHelper.pickFile(source: FileSource.camera);
+    if (picked != null) {
+      onPicked(File(picked.path));
+    }
+  }
+}

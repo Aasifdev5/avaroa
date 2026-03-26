@@ -1,0 +1,445 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_config.dart';
+import '../../providers/driver_provider.dart';
+import '../notifications/notification_screen.dart';
+import '../../providers/job_provider.dart';
+import '../../widgets/custom/availability_toggle.dart';
+import '../jobs/active_job_screen.dart';
+import '../profile/profile_screen.dart';
+import '../../data/models/job_model.dart'; // Add this import for Job type
+
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final driverState = ref.watch(driverProvider);
+    final jobState = ref.watch(jobProvider);
+
+    return Scaffold(
+      backgroundColor: AppColors.light, // Uses #F2F4F5 from brand palette
+      body: SafeArea(
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _buildHeader(context, driverState)),
+            SliverToBoxAdapter(child: const AvailabilityToggle()),
+            if (jobState.activeJob != null)
+              SliverToBoxAdapter(
+                child: _buildActiveJobCard(context, jobState.activeJob!),
+              ),
+            SliverToBoxAdapter(child: _buildQuickStats(driverState)),
+            SliverToBoxAdapter(
+              child: _buildRecentActivity(jobState.jobHistory),
+            ),
+            const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, dynamic state) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ProfileScreen()),
+            ),
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border:
+                    Border.all(color: AppColors.brandBlue, width: 2), // UPDATED
+                image: DecorationImage(
+                  image: CachedNetworkImageProvider(
+                    state.profile?.photoUrl ?? 'https://i.pravatar.cc/300',
+                  ),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.brandBlue.withOpacity(0.12), // UPDATED
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.local_shipping,
+                          size: 12, color: AppColors.brandBlue), // UPDATED
+                      const SizedBox(width: 4),
+                      Text(
+                        'CARGO',
+                        style: GoogleFonts.inter(
+                          color: AppColors.brandBlue, // UPDATED
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Welcome back,',
+                  style: GoogleFonts.inter(
+                    color: Colors.grey[600],
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  state.profile?.fullName ?? 'Driver',
+                  style: GoogleFonts.inter(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.dark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _buildNotificationIcon(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotificationIcon(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const NotificationScreen()),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            )
+          ],
+        ),
+        child: const Stack(
+          children: [
+            Icon(Icons.notifications_outlined, color: AppColors.dark, size: 24),
+            Positioned(
+              right: 2,
+              top: 2,
+              child: CircleAvatar(radius: 4, backgroundColor: AppColors.danger),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickStats(dynamic state) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Today\'s Overview',
+            style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppColors.dark,
+            ),
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return Row(
+                children: [
+                  Expanded(
+                      child: _buildStatCard('Earnings', '\Bs145.50',
+                          Icons.account_balance_wallet, AppColors.brandBlue)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _buildStatCard('Trips', '5', Icons.local_shipping,
+                          AppColors.brandBlue)), // UPDATED
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _buildStatCard('Online', '4h 30m',
+                          Icons.access_time, AppColors.brandYellow)), // UPDATED
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCard(
+      String label, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.08),
+            blurRadius: 15,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: GoogleFonts.inter(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: AppColors.dark,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+                fontSize: 11,
+                color: Colors.grey[500],
+                fontWeight: FontWeight.w500),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentActivity(List<Job> history) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Recent Activity',
+                style: GoogleFonts.inter(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.dark),
+              ),
+              TextButton(
+                onPressed: () {},
+                child: Text('View All',
+                    style: GoogleFonts.inter(
+                        color: AppColors.brandBlue, // UPDATED
+                        fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (history.isEmpty)
+            _buildEmptyState()
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: history.take(3).length,
+              separatorBuilder: (context, index) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final job = history[index];
+                return _buildActivityItem(job);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActivityItem(Job job) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.02),
+              blurRadius: 10,
+              offset: const Offset(0, 4))
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.brandBlue.withOpacity(0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.check_circle_outline,
+                color: AppColors.brandBlue, size: 20),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  job.id,
+                  style: GoogleFonts.inter(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.dark,
+                      fontSize: 15),
+                ),
+                Text(
+                  DateFormat('MMM dd, HH:mm').format(job.createdAt),
+                  style:
+                      GoogleFonts.inter(fontSize: 12, color: Colors.grey[500]),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${job.fareTotal} ${AppConfig.currency}',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.brandBlue,
+                  fontSize: 15,
+                ),
+              ),
+              Text(
+                'Completed',
+                style: GoogleFonts.inter(
+                    fontSize: 10, color: AppColors.brandBlue.withOpacity(0.7)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(32),
+      decoration: BoxDecoration(
+          color: AppColors.white, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        children: [
+          Icon(Icons.history, size: 48, color: Colors.grey[300]),
+          const SizedBox(height: 12),
+          Text('No recent activity',
+              style: GoogleFonts.inter(color: Colors.grey[500])),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveJobCard(BuildContext context, Job job) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context,
+          MaterialPageRoute(builder: (context) => const ActiveJobScreen())),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+                color: AppColors.brandBlue.withOpacity(0.08), // UPDATED
+                blurRadius: 25,
+                offset: const Offset(0, 10)),
+          ],
+        ),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                        radius: 4,
+                        backgroundColor: AppColors.brandYellow), // UPDATED
+                    const SizedBox(width: 8),
+                    Text('Active Job',
+                        style: GoogleFonts.inter(
+                            color: AppColors.brandYellow, // UPDATED
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12)),
+                  ],
+                ),
+                const Icon(Icons.arrow_forward_ios,
+                    size: 14, color: Colors.grey),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(job.id,
+                          style: GoogleFonts.inter(
+                              fontWeight: FontWeight.bold, fontSize: 17)),
+                      // Using the formattedDistance getter from Job model
+                      Text(
+                          '${job.formattedDistance} • ${job.weight?.toStringAsFixed(0) ?? '--'}kg',
+                          style: GoogleFonts.inter(
+                              color: Colors.grey[500], fontSize: 13)),
+                    ],
+                  ),
+                ),
+                FittedBox(
+                  child: Text(
+                    '${job.fareTotal} ${AppConfig.currency}',
+                    style: GoogleFonts.inter(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.brandBlue),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0);
+  }
+}
