@@ -1,6 +1,9 @@
-// lib/providers/registration_provider.dart
+// lib/providers/registration_provider.dart (Updated with API calls)
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/constants/api_constants.dart';
+import '../core/utils/dio_client.dart';
 
 final registrationProvider =
     StateNotifierProvider<RegistrationNotifier, RegistrationState>((ref) {
@@ -32,6 +35,11 @@ class RegistrationState {
   final String? error;
   final bool isSubmitted;
 
+  // API State
+  final int? userId;
+  final int? driverId;
+  final String? authToken;
+
   RegistrationState({
     this.fullName = '',
     this.email = '',
@@ -49,6 +57,9 @@ class RegistrationState {
     this.isLoading = false,
     this.error,
     this.isSubmitted = false,
+    this.userId,
+    this.driverId,
+    this.authToken,
   });
 
   RegistrationState copyWith({
@@ -68,6 +79,9 @@ class RegistrationState {
     bool? isLoading,
     String? error,
     bool? isSubmitted,
+    int? userId,
+    int? driverId,
+    String? authToken,
   }) {
     return RegistrationState(
       fullName: fullName ?? this.fullName,
@@ -86,10 +100,12 @@ class RegistrationState {
       isLoading: isLoading ?? this.isLoading,
       error: error,
       isSubmitted: isSubmitted ?? this.isSubmitted,
+      userId: userId ?? this.userId,
+      driverId: driverId ?? this.driverId,
+      authToken: authToken ?? this.authToken,
     );
   }
 
-  // Validation getters
   bool get isPersonalInfoValid =>
       fullName.isNotEmpty &&
       email.isNotEmpty &&
@@ -107,122 +123,250 @@ class RegistrationState {
 
   bool get areDocumentsComplete =>
       driversLicenseFront != null &&
+      driversLicenseFront!.path.isNotEmpty &&
       driversLicenseBack != null &&
+      driversLicenseBack!.path.isNotEmpty &&
       vehicleRegistration != null &&
-      insuranceCertificate != null;
-
-  Map<String, dynamic> toJson() => {
-        'fullName': fullName,
-        'email': email,
-        'phone': phone,
-        'password': password,
-        'vehicleType': vehicleType,
-        'licensePlate': licensePlate,
-        'vehicleModel': vehicleModel,
-        'vehicleYear': vehicleYear,
-      };
-
-  List<File> get allDocuments => [
-        if (driversLicenseFront != null) driversLicenseFront!,
-        if (driversLicenseBack != null) driversLicenseBack!,
-        if (vehicleRegistration != null) vehicleRegistration!,
-        if (insuranceCertificate != null) insuranceCertificate!,
-      ];
+      vehicleRegistration!.path.isNotEmpty &&
+      insuranceCertificate != null &&
+      insuranceCertificate!.path.isNotEmpty;
 }
 
 class RegistrationNotifier extends StateNotifier<RegistrationState> {
+  final Dio _dio = DioClient.instance;
+
   RegistrationNotifier() : super(RegistrationState());
 
-  // Personal Info Setters - FIXED: All now properly assign to state
+  // Setters remain the same...
   void setFullName(String value) =>
       state = state.copyWith(fullName: value, error: null);
-
   void setEmail(String value) =>
       state = state.copyWith(email: value, error: null);
-
-  // FIXED: Was missing "state = "
   void setPhone(String value) =>
       state = state.copyWith(phone: value, error: null);
-
   void setPassword(String value) =>
       state = state.copyWith(password: value, error: null);
-
-  // Vehicle Info Setters
   void setVehicleType(String value) =>
       state = state.copyWith(vehicleType: value, error: null);
-
   void setLicensePlate(String value) =>
       state = state.copyWith(licensePlate: value.toUpperCase(), error: null);
-
   void setVehicleModel(String value) =>
       state = state.copyWith(vehicleModel: value, error: null);
-
   void setVehicleYear(String value) =>
       state = state.copyWith(vehicleYear: value, error: null);
-
-  // Document Setters
   void setDriversLicenseFront(File file) =>
       state = state.copyWith(driversLicenseFront: file, error: null);
-
   void setDriversLicenseBack(File file) =>
-      state = state.copyWith(driversLicenseBack: file, error: null);
-
+      state.copyWith(driversLicenseBack: file, error: null);
   void setVehicleRegistration(File file) =>
       state = state.copyWith(vehicleRegistration: file, error: null);
-
   void setInsuranceCertificate(File file) =>
       state = state.copyWith(insuranceCertificate: file, error: null);
-
-  void clearError() => state = state.copyWith(error: null);
-
-  void nextStep() {
-    if (state.currentStep < 2) {
-      state = state.copyWith(currentStep: state.currentStep + 1, error: null);
-    }
-  }
-
-  void previousStep() {
-    if (state.currentStep > 0) {
-      state = state.copyWith(currentStep: state.currentStep - 1, error: null);
-    }
-  }
 
   void goToStep(int step) =>
       state = state.copyWith(currentStep: step, error: null);
 
-  Future<bool> submitRegistration() async {
-    // Validate all data
+  /// STEP 1: Submit personal info to API
+  Future<bool> submitPersonalInfo() async {
     if (!state.isPersonalInfoValid) {
-      state = state.copyWith(
-          error: 'Información personal incompleta', currentStep: 0);
-      return false;
-    }
-
-    if (!state.isVehicleInfoValid) {
-      state = state.copyWith(
-          error: 'Información del vehículo incompleta', currentStep: 1);
-      return false;
-    }
-
-    if (!state.areDocumentsComplete) {
-      state =
-          state.copyWith(error: 'Faltan documentos por subir', currentStep: 2);
+      state = state.copyWith(error: 'Información personal incompleta');
       return false;
     }
 
     state = state.copyWith(isLoading: true, error: null);
 
     try {
-      // TODO: API INTEGRATION - Replace with actual API call
-      // Simulate API delay
-      await Future.delayed(const Duration(seconds: 3));
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/auth/register/personal',
+        data: {
+          'full_name': state.fullName,
+          'email': state.email,
+          'phone': state.phone,
+          'password': state.password,
+        },
+      );
 
-      state = state.copyWith(isLoading: false, isSubmitted: true);
-      return true;
-    } catch (e) {
-      state = state.copyWith(isLoading: false, error: 'Error: ${e.toString()}');
+      if (response.data['success'] == true) {
+        final data = response.data['data'];
+        state = state.copyWith(
+          isLoading: false,
+          userId: data['user_id'],
+          driverId: data['driver_id'],
+          authToken: data['registration_token'],
+          currentStep: 1,
+        );
+
+        // Store token for subsequent requests
+        await DioClient.setAuthToken(data['registration_token']);
+        return true;
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          error: response.data['message'] ?? 'Error desconocido',
+        );
+        return false;
+      }
+    } on DioException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: _parseError(e),
+      );
       return false;
     }
+  }
+
+  /// STEP 2: Submit vehicle info to API
+  Future<bool> submitVehicleInfo() async {
+    if (!state.isVehicleInfoValid) {
+      state = state.copyWith(error: 'Información del vehículo incompleta');
+      return false;
+    }
+
+    if (state.driverId == null) {
+      state =
+          state.copyWith(error: 'Error: No se encontró el ID del conductor');
+      return false;
+    }
+
+    state = state.copyWith(isLoading: true, error: null);
+
+    try {
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/auth/register/vehicle',
+        data: {
+          'driver_id': state.driverId,
+          'vehicle_type': state.vehicleType,
+          'license_plate': state.licensePlate,
+          'vehicle_model': state.vehicleModel,
+          'vehicle_year': state.vehicleYear,
+        },
+      );
+
+      if (response.data['success'] == true) {
+        state = state.copyWith(
+          isLoading: false,
+          currentStep: 2,
+        );
+        return true;
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          error: response.data['message'] ?? 'Error al guardar vehículo',
+        );
+        return false;
+      }
+    } on DioException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: _parseError(e),
+      );
+      return false;
+    }
+  }
+
+  /// STEP 3: Submit documents and complete registration
+  Future<bool> submitRegistration() async {
+    if (!state.areDocumentsComplete) {
+      state = state.copyWith(error: 'Faltan documentos por subir');
+      return false;
+    }
+
+    if (state.driverId == null) {
+      state =
+          state.copyWith(error: 'Error: No se encontró el ID del conductor');
+      return false;
+    }
+
+    state = state.copyWith(isLoading: true, error: null);
+
+    try {
+      // Create multipart form data
+      final formData = FormData.fromMap({
+        'driver_id': state.driverId,
+        'drivers_license_front': await MultipartFile.fromFile(
+          state.driversLicenseFront!.path,
+          filename: 'license_front.jpg',
+        ),
+        'drivers_license_back': await MultipartFile.fromFile(
+          state.driversLicenseBack!.path,
+          filename: 'license_back.jpg',
+        ),
+        'vehicle_registration': await MultipartFile.fromFile(
+          state.vehicleRegistration!.path,
+          filename: 'registration.jpg',
+        ),
+        'insurance_certificate': await MultipartFile.fromFile(
+          state.insuranceCertificate!.path,
+          filename: 'insurance.jpg',
+        ),
+      });
+
+      final response = await _dio.post(
+        '${ApiConstants.baseUrl}/auth/register/documents',
+        data: formData,
+        options: Options(
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+        ),
+      );
+
+      if (response.data['success'] == true) {
+        final data = response.data['data'];
+
+        // Update stored token to auth token (pending status)
+        await DioClient.setAuthToken(data['auth_token']);
+
+        state = state.copyWith(
+          isLoading: false,
+          isSubmitted: true,
+          authToken: data['auth_token'],
+        );
+        return true;
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          error: response.data['message'] ?? 'Error al subir documentos',
+        );
+        return false;
+      }
+    } on DioException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: _parseError(e),
+      );
+      return false;
+    }
+  }
+
+  /// Check registration status (for verification pending screen)
+  Future<Map<String, dynamic>?> checkStatus() async {
+    if (state.driverId == null) return null;
+
+    try {
+      final response = await _dio.get(
+        '${ApiConstants.baseUrl}/auth/register/status/${state.driverId}',
+      );
+
+      if (response.data['success'] == true) {
+        return response.data['data'];
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  String _parseError(DioException e) {
+    if (e.response?.data != null && e.response!.data is Map) {
+      final data = e.response!.data as Map;
+      if (data.containsKey('errors')) {
+        final errors = data['errors'] as Map;
+        return errors.values.first.first.toString();
+      }
+      return data['message'] ?? 'Error de conexión';
+    }
+    return 'Error de conexión: ${e.message}';
   }
 
   void reset() => state = RegistrationState();
