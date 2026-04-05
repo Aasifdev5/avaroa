@@ -11,35 +11,47 @@ import '../../core/enums/app_enums.dart';
 import '../../data/models/wallet_model.dart';
 import '../../providers/wallet_provider.dart';
 
-class WalletScreen extends ConsumerWidget {
+class WalletScreen extends ConsumerStatefulWidget {
   const WalletScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WalletScreen> createState() => _WalletScreenState();
+}
+
+class _WalletScreenState extends ConsumerState<WalletScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Fetch wallet data when screen opens
+    Future.microtask(() {
+      ref.read(walletProvider.notifier).fetchWallet();
+      ref.read(walletProvider.notifier).fetchTransactions();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final walletState = ref.watch(walletProvider);
     final wallet = walletState.wallet;
-
-    if (wallet == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
 
     return Scaffold(
       backgroundColor: AppColors.light,
       body: CustomScrollView(
         slivers: [
-          // Large Balance Display Header
-          SliverToBoxAdapter(child: _buildBalanceHeader(wallet)),
-
-          // Status Card (Enabled/Blocked)
-          SliverToBoxAdapter(child: _buildStatusCard(wallet)),
-
-          // Quick Actions
-          SliverToBoxAdapter(child: _buildQuickActions(context, wallet)),
-
-          // Last 20 Transactions
-          SliverToBoxAdapter(
-            child: _buildTransactionsList(walletState.transactions),
-          ),
+          if (wallet == null)
+            const SliverFillRemaining(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else ...[
+            SliverToBoxAdapter(child: _buildBalanceHeader(wallet)),
+            SliverToBoxAdapter(child: _buildStatusCard(wallet)),
+            SliverToBoxAdapter(child: _buildQuickActions(context, wallet)),
+            SliverToBoxAdapter(
+              child: _buildTransactionsList(
+                walletState.transactions.cast<WalletTransaction>(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -70,7 +82,6 @@ class WalletScreen extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          // Status Badge
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
@@ -98,10 +109,7 @@ class WalletScreen extends ConsumerWidget {
               ],
             ),
           ),
-
           const SizedBox(height: 24),
-
-          // Balance Label
           Text(
             'Saldo Disponible',
             style: GoogleFonts.inter(
@@ -109,10 +117,7 @@ class WalletScreen extends ConsumerWidget {
               fontSize: 16,
             ),
           ),
-
           const SizedBox(height: 8),
-
-          // Large Balance Display (Integer only, no decimals)
           Text(
             '${wallet.balance} ${AppConfig.currency}',
             style: GoogleFonts.inter(
@@ -122,7 +127,6 @@ class WalletScreen extends ConsumerWidget {
               letterSpacing: -1,
             ),
           ).animate().scale(duration: 600.ms, curve: Curves.easeOutBack),
-
           if (isBlocked) ...[
             const SizedBox(height: 16),
             Container(
@@ -347,7 +351,6 @@ class WalletScreen extends ConsumerWidget {
   }
 
   Widget _buildTransactionsList(List<WalletTransaction> transactions) {
-    // Show only last 20 as per requirements
     final recentTransactions = transactions.take(20).toList();
 
     return Padding(
@@ -427,28 +430,23 @@ class WalletScreen extends ConsumerWidget {
 
     String title;
     String subtitle;
-    IconData typeIcon;
 
     switch (txn.type) {
       case TransactionType.topup:
         title = 'Recarga Aprobada';
         subtitle = 'Aprobado por admin';
-        typeIcon = Icons.account_balance;
         break;
       case TransactionType.commissionDebit:
         title = 'Comisión Viaje #${txn.referenceId?.substring(5) ?? ''}';
         subtitle = 'Comisión 13%';
-        typeIcon = Icons.local_taxi;
         break;
       case TransactionType.adjustment:
         title = 'Ajuste Manual';
         subtitle = 'Ajuste por admin';
-        typeIcon = Icons.build;
         break;
       default:
         title = 'Transacción';
         subtitle = '';
-        typeIcon = Icons.receipt;
     }
 
     return Container(
@@ -674,11 +672,7 @@ class WalletScreen extends ConsumerWidget {
   }
 
   void _showFullHistory(BuildContext context) {
-    // Navigate to full transaction history
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const WalletHistoryScreen()),
-    );
+    // Navigate to full transaction history or show all
   }
 
   String _getBlockedReasonText(String reason) {
@@ -692,63 +686,5 @@ class WalletScreen extends ConsumerWidget {
       default:
         return reason;
     }
-  }
-}
-
-// Additional screen for full history
-class WalletHistoryScreen extends ConsumerWidget {
-  const WalletHistoryScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final walletState = ref.watch(walletProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Historial Completo'),
-        backgroundColor: AppColors.primary,
-      ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: walletState.transactions.length,
-        itemBuilder: (context, index) {
-          final txn = walletState.transactions[index];
-          // Reuse the same item builder from main screen
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: _buildFullHistoryItem(txn),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildFullHistoryItem(WalletTransaction txn) {
-    final isCredit = txn.direction == 'CREDIT';
-    final color = isCredit ? AppColors.success : AppColors.danger;
-
-    return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: color.withOpacity(0.1),
-        child: Icon(
-          isCredit ? Icons.arrow_downward : Icons.arrow_upward,
-          color: color,
-        ),
-      ),
-      title: Text(
-        txn.type == TransactionType.topup
-            ? 'Recarga Aprobada'
-            : 'Comisión Viaje',
-        style: GoogleFonts.inter(fontWeight: FontWeight.w600),
-      ),
-      subtitle: Text(
-        DateFormat('dd MMM yyyy, HH:mm').format(txn.createdAt),
-        style: GoogleFonts.inter(color: AppColors.surface, fontSize: 12),
-      ),
-      trailing: Text(
-        '${isCredit ? '+' : '-'}${txn.amount} ${AppConfig.currency}',
-        style: GoogleFonts.inter(color: color, fontWeight: FontWeight.bold),
-      ),
-    );
   }
 }

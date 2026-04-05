@@ -1,9 +1,14 @@
+// lib/data/models/earnings_model.dart
 class DailyEarning {
   final String day;
   final double amount;
   final int trips;
 
-  DailyEarning({required this.day, required this.amount, required this.trips});
+  DailyEarning({
+    required this.day,
+    required this.amount,
+    required this.trips,
+  });
 }
 
 class Transaction {

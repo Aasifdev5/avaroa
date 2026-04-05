@@ -8,9 +8,9 @@ import 'package:fl_chart/fl_chart.dart';
 import '../wallet/wallet_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_config.dart';
-import '../../providers/earnings_provider.dart';
+import '../../providers/earnings_provider.dart'; // This provides earningsProvider and EarningsState
 import '../../providers/wallet_provider.dart';
-import '../../data/models/earnings_model.dart';
+import '../../data/models/earnings_model.dart'; // This provides Transaction class
 
 class EarningsScreen extends ConsumerWidget {
   const EarningsScreen({super.key});
@@ -19,9 +19,7 @@ class EarningsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final earningsState = ref.watch(earningsProvider);
     final walletState = ref.watch(walletProvider);
-
-    // Single theme color - brand blue (no taxi/cargo split)
-    final primaryColor = AppColors.brandBlue; // UPDATED
+    final primaryColor = AppColors.brandBlue;
 
     return Scaffold(
       backgroundColor: AppColors.light,
@@ -54,14 +52,13 @@ class EarningsScreen extends ConsumerWidget {
         gradient: LinearGradient(
           colors: isBlocked
               ? [AppColors.danger, AppColors.danger.withOpacity(0.8)]
-              : [AppColors.brandBlue, AppColors.brandDarkBlue], // UPDATED
+              : [AppColors.brandBlue, AppColors.brandDarkBlue],
         ),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color:
-                (isBlocked ? AppColors.danger : AppColors.brandBlue) // UPDATED
-                    .withOpacity(0.3),
+            color: (isBlocked ? AppColors.danger : AppColors.brandBlue)
+                .withOpacity(0.3),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
@@ -135,9 +132,8 @@ class EarningsScreen extends ConsumerWidget {
               label: const Text('Recargar Saldo'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.white,
-                foregroundColor: isBlocked
-                    ? AppColors.danger
-                    : AppColors.brandBlue, // UPDATED
+                foregroundColor:
+                    isBlocked ? AppColors.danger : AppColors.brandBlue,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -206,12 +202,12 @@ class EarningsScreen extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.brandLightBlue, // UPDATED
+              color: AppColors.brandLightBlue,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
-                Icon(Icons.info_outline, color: AppColors.brandBlue), // UPDATED
+                Icon(Icons.info_outline, color: AppColors.brandBlue),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -371,7 +367,7 @@ class EarningsScreen extends ConsumerWidget {
                 child: Text(
                   'Ver Todo',
                   style: GoogleFonts.inter(
-                    color: AppColors.brandBlue, // UPDATED
+                    color: AppColors.brandBlue,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -490,53 +486,6 @@ class EarningsScreen extends ConsumerWidget {
               },
             ),
         ],
-      ),
-    );
-  }
-
-  void _showRechargeOptions(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface.withOpacity(0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Recargar Saldo',
-                style: GoogleFonts.inter(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Contacta a soporte vía WhatsApp para recargar',
-                style: GoogleFonts.inter(color: AppColors.surface),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -12,7 +12,12 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 class PodScreen extends ConsumerStatefulWidget {
-  const PodScreen({super.key});
+  final int tripId; // Required parameter
+
+  const PodScreen({
+    super.key,
+    required this.tripId,
+  });
 
   @override
   ConsumerState<PodScreen> createState() => _PodScreenState();
@@ -128,8 +133,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading:
-                  Icon(Icons.camera_alt, color: AppColors.brandBlue), // UPDATED
+              leading: Icon(Icons.camera_alt, color: AppColors.brandBlue),
               title: const Text('Take Photo'),
               onTap: () {
                 Navigator.pop(context);
@@ -137,8 +141,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               },
             ),
             ListTile(
-              leading: Icon(Icons.photo_library,
-                  color: AppColors.brandBlue), // UPDATED
+              leading: Icon(Icons.photo_library, color: AppColors.brandBlue),
               title: const Text('Choose from Gallery'),
               onTap: () {
                 Navigator.pop(context);
@@ -223,7 +226,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               Navigator.pop(context);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.brandBlue, // UPDATED
+              backgroundColor: AppColors.brandBlue,
             ),
             child: const Text('Save'),
           ),
@@ -263,17 +266,40 @@ class _PodScreenState extends ConsumerState<PodScreen> {
       return;
     }
 
+    // Ensure signature is saved first
+    if (_signatureImagePath == null && _signatureController.isNotEmpty) {
+      _saveSignature().then((_) => _submitCompletion());
+    } else {
+      _submitCompletion();
+    }
+  }
+
+  void _submitCompletion() async {
     final photoPaths = _photos.map((photo) => photo.path).toList();
 
-    ref.read(jobProvider.notifier).completeJob(
-          photos: photoPaths,
-          signature: _signatureImagePath,
-          receiverName: _receiverNameController.text,
-        );
+    try {
+      await ref.read(jobProvider.notifier).completeJob(
+            tripId: widget.tripId, // Use the passed tripId
+            photos: photoPaths,
+            signature: _signatureImagePath,
+            receiverName: _receiverNameController.text,
+          );
 
-    Navigator.pop(context);
-    Navigator.pop(context);
-    _showSuccessDialog(context);
+      if (mounted) {
+        Navigator.pop(context);
+        Navigator.pop(context);
+        _showSuccessDialog(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error completing delivery: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -398,12 +424,12 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 decoration: BoxDecoration(
                   color: _photos.length < 5
-                      ? AppColors.brandBlue.withOpacity(0.1) // UPDATED
+                      ? AppColors.brandBlue.withOpacity(0.1)
                       : AppColors.surface.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: _photos.length < 5
-                        ? AppColors.brandBlue // UPDATED
+                        ? AppColors.brandBlue
                         : AppColors.surface,
                     style: BorderStyle.solid,
                   ),
@@ -414,7 +440,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                     Icon(
                       Icons.camera_alt,
                       color: _photos.length < 5
-                          ? AppColors.brandBlue // UPDATED
+                          ? AppColors.brandBlue
                           : AppColors.surface,
                     ),
                     const SizedBox(width: 8),
@@ -424,7 +450,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                           : 'Maximum photos reached',
                       style: GoogleFonts.inter(
                         color: _photos.length < 5
-                            ? AppColors.brandBlue // UPDATED
+                            ? AppColors.brandBlue
                             : AppColors.surface,
                         fontWeight: FontWeight.w600,
                       ),
@@ -517,14 +543,13 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                                 Icon(
                                   Icons.draw,
                                   size: 40,
-                                  color: AppColors.brandBlue
-                                      .withOpacity(0.5), // UPDATED
+                                  color: AppColors.brandBlue.withOpacity(0.5),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
                                   'Tap to add signature',
                                   style: GoogleFonts.inter(
-                                    color: AppColors.brandBlue, // UPDATED
+                                    color: AppColors.brandBlue,
                                   ),
                                 ),
                               ],
@@ -536,13 +561,18 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             const SizedBox(height: 24),
 
             // Confirm button
-            _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : CustomButton(
-                    text: 'Confirm Delivery',
-                    onPressed: _validateAndConfirm,
-                    color: AppColors.brandBlue, // UPDATED
-                  ),
+            Consumer(builder: (context, ref, child) {
+              final jobState = ref.watch(jobProvider);
+              final isLoading = jobState.isLoading;
+
+              return isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : CustomButton(
+                      text: 'Confirm Delivery',
+                      onPressed: _validateAndConfirm,
+                      color: AppColors.brandBlue,
+                    );
+            }),
           ],
         ),
       ),

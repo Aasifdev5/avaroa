@@ -8,7 +8,7 @@ import '../../data/models/job_model.dart';
 import '../../providers/job_provider.dart';
 import '../../core/enums/app_enums.dart';
 import '../../widgets/common/custom_button.dart';
-import 'pod_screen.dart';
+import '../jobs/pod_screen.dart';
 
 class ActiveJobScreen extends ConsumerStatefulWidget {
   const ActiveJobScreen({super.key});
@@ -67,11 +67,15 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
   }
 
   void _showCompletionDialog() {
+    final job = ref.read(jobProvider).activeJob;
+    if (job == null) return;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const PodScreen(),
+      builder: (context) => PodScreen(
+          tripId: int.parse(job.id)), // FIX: Added required tripId parameter
     );
   }
 

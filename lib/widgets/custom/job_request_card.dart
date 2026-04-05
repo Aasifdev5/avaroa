@@ -168,7 +168,8 @@ class JobRequestCard extends ConsumerWidget {
                         onPressed: isExpired
                             ? null
                             : () {
-                                ref.read(jobProvider.notifier).rejectJob(offer);
+                                ref.read(jobProvider.notifier).rejectJob(offer
+                                    .id); // FIX: Changed from offer to offer.id
                               },
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -194,7 +195,8 @@ class JobRequestCard extends ConsumerWidget {
                         onPressed: (isExpired || !canAccept)
                             ? null
                             : () {
-                                ref.read(jobProvider.notifier).acceptJob(offer);
+                                ref.read(jobProvider.notifier).acceptJob(offer
+                                    .id); // FIX: Changed from offer to offer.id
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
