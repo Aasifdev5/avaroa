@@ -1,5 +1,7 @@
+// lib/core/constants/api_constants.dart
 class ApiConstants {
-  static const String baseUrl = 'http://deliveryavaroa.info/api';
+  // FIX: Removed trailing space after /api
+  static const String baseUrl = 'https://deliveryavaroa.info/api';
 
   // Auth
   static const String login = '/auth/login';

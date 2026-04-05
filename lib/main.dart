@@ -7,9 +7,11 @@ import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/splash/splash_screen.dart';
+import 'services/api_service.dart'; // ADD THIS IMPORT
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  ApiService.initialize();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(

@@ -9,7 +9,6 @@ import '../../core/utils/file_picker_helper.dart';
 import '../../providers/registration_provider.dart';
 import '../../widgets/common/custom_button.dart';
 import '../../widgets/common/custom_textfield.dart';
-import '../../widgets/common/file_preview_widget.dart';
 import 'verification_pending_screen.dart';
 
 class RegistrationScreen extends ConsumerStatefulWidget {
@@ -82,6 +81,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
+        // Clear error after showing
+        notifier.clearError();
       }
     });
 
@@ -92,7 +93,16 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.dark),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (state.currentStep == 0) {
+              Navigator.pop(context);
+            } else {
+              _pageController.previousPage(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+              );
+            }
+          },
         ),
         title: Text(
           'Registro de Conductor',
@@ -144,6 +154,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     return Expanded(
       child: GestureDetector(
         onTap: () {
+          // Only allow going back to previous steps
           if (step < state.currentStep) {
             notifier.goToStep(step);
             _pageController.jumpToPage(step);
@@ -256,15 +267,19 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 32),
           CustomButton(
-            text: 'Continuar',
-            onPressed: state.isPersonalInfoValid
-                ? () {
-                    _pageController.nextPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    );
-                  }
-                : null,
+            text: state.isLoading ? 'Procesando...' : 'Continuar',
+            onPressed: state.isLoading
+                ? null
+                : () async {
+                    final success = await notifier.submitPersonalInfo();
+                    if (success && mounted) {
+                      _pageController.nextPage(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeInOut,
+                      );
+                    }
+                  },
+            isLoading: state.isLoading,
           ),
         ],
       ),
@@ -350,15 +365,19 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               const SizedBox(width: 16),
               Expanded(
                 child: CustomButton(
-                  text: 'Continuar',
-                  onPressed: state.isVehicleInfoValid
-                      ? () {
-                          _pageController.nextPage(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOut,
-                          );
-                        }
-                      : null,
+                  text: state.isLoading ? 'Procesando...' : 'Continuar',
+                  onPressed: state.isLoading
+                      ? null
+                      : () async {
+                          final success = await notifier.submitVehicleInfo();
+                          if (success && mounted) {
+                            _pageController.nextPage(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            );
+                          }
+                        },
+                  isLoading: state.isLoading,
                 ),
               ),
             ],
@@ -428,7 +447,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Suba fotos claras de sus documentos',
+            'Suba fotos claras de sus documentos desde la cámara o galería',
             style: GoogleFonts.inter(color: AppColors.surface),
           ),
           const SizedBox(height: 24),
@@ -439,8 +458,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             subtitle: 'Foto clara del anverso',
             icon: Icons.badge_outlined,
             file: state.driversLicenseFront,
-            onPick: () => _pickDocument(notifier.setDriversLicenseFront),
-            onRemove: () => notifier.setDriversLicenseFront(File('')),
+            onPick: (source) =>
+                _pickDocument(notifier.setDriversLicenseFront, source),
+            onRemove: () => notifier.setDriversLicenseFront(null),
             onPreview: state.driversLicenseFront != null
                 ? () => _showPreview(
                     context, state.driversLicenseFront!, 'Licencia - Frente')
@@ -454,8 +474,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             subtitle: 'Foto clara del reverso',
             icon: Icons.badge_outlined,
             file: state.driversLicenseBack,
-            onPick: () => _pickDocument(notifier.setDriversLicenseBack),
-            onRemove: () => notifier.setDriversLicenseBack(File('')),
+            onPick: (source) =>
+                _pickDocument(notifier.setDriversLicenseBack, source),
+            onRemove: () => notifier.setDriversLicenseBack(null),
             onPreview: state.driversLicenseBack != null
                 ? () => _showPreview(
                     context, state.driversLicenseBack!, 'Licencia - Reverso')
@@ -469,8 +490,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             subtitle: 'Tarjeta de rodaje o SOAT',
             icon: Icons.article_outlined,
             file: state.vehicleRegistration,
-            onPick: () => _pickDocument(notifier.setVehicleRegistration),
-            onRemove: () => notifier.setVehicleRegistration(File('')),
+            onPick: (source) =>
+                _pickDocument(notifier.setVehicleRegistration, source),
+            onRemove: () => notifier.setVehicleRegistration(null),
             onPreview: state.vehicleRegistration != null
                 ? () => _showPreview(
                     context, state.vehicleRegistration!, 'Registro Vehicular')
@@ -484,8 +506,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             subtitle: 'Póliza de seguro vigente',
             icon: Icons.shield_outlined,
             file: state.insuranceCertificate,
-            onPick: () => _pickDocument(notifier.setInsuranceCertificate),
-            onRemove: () => notifier.setInsuranceCertificate(File('')),
+            onPick: (source) =>
+                _pickDocument(notifier.setInsuranceCertificate, source),
+            onRemove: () => notifier.setInsuranceCertificate(null),
             onPreview: state.insuranceCertificate != null
                 ? () => _showPreview(
                     context, state.insuranceCertificate!, 'Seguro Vehicular')
@@ -525,13 +548,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
   }
 
-  /// NEW: Build document card with preview capability
   Widget _buildDocumentCard({
     required String title,
     required String subtitle,
     required IconData icon,
     required File? file,
-    required VoidCallback onPick,
+    required Function(FileSource) onPick,
     required VoidCallback onRemove,
     VoidCallback? onPreview,
   }) {
@@ -551,7 +573,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row
           Row(
             children: [
               Container(
@@ -591,7 +612,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 ),
               ),
               if (hasFile) ...[
-                // Preview button
                 if (onPreview != null)
                   IconButton(
                     onPressed: onPreview,
@@ -599,23 +619,69 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                         const Icon(Icons.visibility, color: AppColors.primary),
                     tooltip: 'Ver documento',
                   ),
-                // Remove button
                 IconButton(
                   onPressed: onRemove,
                   icon: const Icon(Icons.close, color: AppColors.danger),
                   tooltip: 'Eliminar',
                 ),
               ] else
-                // Pick button
-                IconButton(
-                  onPressed: onPick,
-                  icon: const Icon(Icons.camera_alt, color: AppColors.primary),
-                  tooltip: 'Tomar foto',
+                // Upload button with options
+                PopupMenuButton<FileSource>(
+                  onSelected: onPick,
+                  offset: const Offset(0, 40),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.add_photo_alternate,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: FileSource.camera,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.camera_alt,
+                              color: AppColors.primary),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Tomar foto',
+                            style: GoogleFonts.inter(
+                              color: AppColors.dark,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: FileSource.gallery,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.photo_library,
+                              color: AppColors.primary),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Galería',
+                            style: GoogleFonts.inter(
+                              color: AppColors.dark,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
             ],
           ),
-
-          // Preview thumbnail when document exists
           if (hasFile) ...[
             const SizedBox(height: 16),
             GestureDetector(
@@ -659,7 +725,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
   }
 
-  /// NEW: Show full screen preview
   void _showPreview(BuildContext context, File file, String title) {
     showDialog(
       context: context,
@@ -677,7 +742,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Header
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -704,7 +768,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   ],
                 ),
               ),
-              // Image preview
               Flexible(
                 child: InteractiveViewer(
                   minScale: 0.5,
@@ -731,7 +794,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   ),
                 ),
               ),
-              // Footer with file info
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -778,8 +840,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  Future<void> _pickDocument(Function(File) onPicked) async {
-    final picked = await FilePickerHelper.pickFile(source: FileSource.camera);
+  Future<void> _pickDocument(
+      Function(File?) onPicked, FileSource source) async {
+    final picked = await FilePickerHelper.pickFile(source: source);
     if (picked != null) {
       onPicked(File(picked.path));
     }

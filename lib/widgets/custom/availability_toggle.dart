@@ -21,15 +21,15 @@ class AvailabilityToggle extends ConsumerWidget {
     final isBlocked = wallet?.isBlocked ?? false;
     final hasInsufficientBalance = (wallet?.balance ?? 0) <= 0;
 
-    AvailabilityStatus effectiveStatus;
+    DriverStatus effectiveStatus;
     bool isOnline;
 
     if (isBlocked || hasInsufficientBalance) {
-      effectiveStatus = AvailabilityStatus.offline;
+      effectiveStatus = DriverStatus.offline;
       isOnline = false;
     } else {
       effectiveStatus = driverState.status;
-      isOnline = driverState.status == AvailabilityStatus.online;
+      isOnline = driverState.status == DriverStatus.online;
     }
 
     Color statusColor;
@@ -174,7 +174,7 @@ class AvailabilityToggle extends ConsumerWidget {
                   canToggle && isOnline
                       ? () => ref
                           .read(driverProvider.notifier)
-                          .setAvailability(AvailabilityStatus.offline)
+                          .setAvailability(DriverStatus.offline)
                       : null,
                 ),
               ),
@@ -249,9 +249,7 @@ class AvailabilityToggle extends ConsumerWidget {
       return;
     }
 
-    ref
-        .read(driverProvider.notifier)
-        .setAvailability(AvailabilityStatus.online);
+    ref.read(driverProvider.notifier).setAvailability(DriverStatus.online);
   }
 
   Widget _buildStatusButton(

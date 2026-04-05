@@ -82,7 +82,7 @@ class JobsScreen extends ConsumerWidget {
               onPressed: () {
                 ref
                     .read(driverProvider.notifier)
-                    .setAvailability(AvailabilityStatus.online);
+                    .setAvailability(DriverStatus.online);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.brandBlue, // UPDATED

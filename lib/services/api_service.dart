@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart'; // ✅ required for debugPrint
 import 'package:dio/dio.dart';
 import 'package:mime/mime.dart';
 import 'package:http_parser/http_parser.dart';
@@ -10,6 +11,12 @@ class ApiService {
     baseUrl: ApiConstants.baseUrl,
     connectTimeout: const Duration(seconds: 30),
     receiveTimeout: const Duration(seconds: 30),
+
+    // ✅ Redirect handling
+    followRedirects: true,
+    maxRedirects: 5,
+    validateStatus: (status) => status != null && status < 500,
+
     headers: {
       'Accept': 'application/json',
       'Content-Type': 'application/json',
@@ -17,6 +24,21 @@ class ApiService {
   ));
 
   static String? _token;
+
+  // ✅ Initialize interceptors (CALL THIS ON APP START)
+  static void initialize() {
+    _dio.interceptors.clear();
+
+    _dio.interceptors.add(LogInterceptor(
+      request: true,
+      requestHeader: true,
+      requestBody: true,
+      responseHeader: true,
+      responseBody: true,
+      error: true,
+      logPrint: (object) => debugPrint('🌐 API: $object'),
+    ));
+  }
 
   static void setToken(String token) {
     _token = token;
@@ -30,7 +52,10 @@ class ApiService {
 
   static String? get token => _token;
 
-  // GET
+  // =======================
+  // BASIC METHODS
+  // =======================
+
   static Future<dynamic> get(String endpoint) async {
     try {
       final response = await _dio.get(endpoint);
@@ -40,7 +65,6 @@ class ApiService {
     }
   }
 
-  // POST (JSON)
   static Future<dynamic> post(
       String endpoint, Map<String, dynamic> data) async {
     try {
@@ -51,7 +75,6 @@ class ApiService {
     }
   }
 
-  // PUT (JSON)
   static Future<dynamic> put(String endpoint, Map<String, dynamic> data) async {
     try {
       final response = await _dio.put(endpoint, data: data);
@@ -61,7 +84,6 @@ class ApiService {
     }
   }
 
-  // DELETE
   static Future<dynamic> delete(String endpoint) async {
     try {
       final response = await _dio.delete(endpoint);
@@ -71,7 +93,10 @@ class ApiService {
     }
   }
 
-  // MULTIPART: Upload single file (for documents)
+  // =======================
+  // FILE UPLOADS
+  // =======================
+
   static Future<dynamic> uploadFile(
     String endpoint, {
     required String filePath,
@@ -93,9 +118,7 @@ class ApiService {
       final response = await _dio.post(
         endpoint,
         data: formData,
-        options: Options(
-          contentType: 'multipart/form-data',
-        ),
+        options: Options(contentType: 'multipart/form-data'),
       );
 
       return response.data;
@@ -104,7 +127,6 @@ class ApiService {
     }
   }
 
-  // MULTIPART: Upload POD (photos + signature)
   static Future<dynamic> uploadPod(
     String endpoint, {
     required List<String> photoPaths,
@@ -122,7 +144,7 @@ class ApiService {
         if (lng != null) 'location[lng]': lng.toString(),
       };
 
-      // Add photos
+      // Photos
       for (int i = 0; i < photoPaths.length; i++) {
         final path = photoPaths[i];
         final mimeType = lookupMimeType(path) ?? 'image/jpeg';
@@ -134,23 +156,19 @@ class ApiService {
         );
       }
 
-      // Add signature
+      // Signature
       final sigMime = lookupMimeType(signaturePath) ?? 'image/png';
-      final sigMimeSplit = sigMime.split('/');
+      final sigSplit = sigMime.split('/');
 
       formMap['signature'] = await MultipartFile.fromFile(
         signaturePath,
-        contentType: MediaType(sigMimeSplit[0], sigMimeSplit[1]),
+        contentType: MediaType(sigSplit[0], sigSplit[1]),
       );
-
-      final formData = FormData.fromMap(formMap);
 
       final response = await _dio.post(
         endpoint,
-        data: formData,
-        options: Options(
-          contentType: 'multipart/form-data',
-        ),
+        data: FormData.fromMap(formMap),
+        options: Options(contentType: 'multipart/form-data'),
       );
 
       return response.data;
@@ -159,15 +177,76 @@ class ApiService {
     }
   }
 
-  // Error handler
+  static Future<dynamic> uploadMultipleFiles(
+    String endpoint, {
+    required Map<String, dynamic> fields,
+  }) async {
+    try {
+      final response = await _dio.post(
+        endpoint,
+        data: FormData.fromMap(fields),
+        options: Options(contentType: 'multipart/form-data'),
+      );
+
+      return response.data;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // =======================
+  // ERROR HANDLING (ENHANCED)
+  // =======================
+
   static String _handleError(DioException e) {
     if (e.response != null) {
+      final statusCode = e.response?.statusCode;
       final data = e.response?.data;
-      if (data is Map && data['message'] != null) {
-        return data['message'].toString();
+
+      // Redirect issues
+      if (statusCode == 301 || statusCode == 302) {
+        return 'Redirect error. Check API URL (http vs https).';
       }
-      return 'Error ${e.response?.statusCode}: ${e.message}';
+
+      if (statusCode == 400) {
+        if (data is Map && data['errors'] != null) {
+          final errors = data['errors'] as Map;
+          final first = errors.values.first;
+          if (first is List && first.isNotEmpty) {
+            return first.first.toString();
+          }
+          return errors.toString();
+        }
+        return data?['message'] ?? 'Bad request (400)';
+      }
+
+      if (statusCode == 401) return 'Unauthorized (401)';
+      if (statusCode == 404) return 'Endpoint not found (404)';
+
+      if (statusCode == 422) {
+        if (data is Map && data['errors'] != null) {
+          final errors = data['errors'] as Map;
+          return errors.values.first.toString();
+        }
+        return data?['message'] ?? 'Validation error (422)';
+      }
+
+      if (statusCode == 500) return 'Server error (500)';
+
+      return 'HTTP $statusCode: ${data?['message'] ?? e.message}';
     }
-    return e.message ?? 'Unknown error occurred';
+
+    // Network errors
+    if (e.type == DioExceptionType.connectionTimeout) {
+      return 'Connection timeout';
+    }
+    if (e.type == DioExceptionType.connectionError) {
+      return 'No internet connection';
+    }
+    if (e.type == DioExceptionType.badResponse) {
+      return 'Invalid server response';
+    }
+
+    return e.message ?? 'Unknown error';
   }
 }

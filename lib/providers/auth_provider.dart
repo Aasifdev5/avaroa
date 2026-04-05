@@ -1,6 +1,8 @@
+// lib/providers/auth_provider.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../data/models/user_model.dart';
+import '../services/api_service.dart';
+import '../core/constants/api_constants.dart';
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   return AuthNotifier();
@@ -11,12 +13,16 @@ class AuthState {
   final bool isLoading;
   final String? error;
   final User? user;
+  final String? token;
+  final String? driverStatus; // pending, under_review, available, etc.
 
   AuthState({
     this.isAuthenticated = false,
     this.isLoading = false,
     this.error,
     this.user,
+    this.token,
+    this.driverStatus,
   });
 
   AuthState copyWith({
@@ -24,12 +30,16 @@ class AuthState {
     bool? isLoading,
     String? error,
     User? user,
+    String? token,
+    String? driverStatus,
   }) {
     return AuthState(
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isLoading: isLoading ?? this.isLoading,
       error: error ?? this.error,
       user: user ?? this.user,
+      token: token ?? this.token,
+      driverStatus: driverStatus ?? this.driverStatus,
     );
   }
 }
@@ -38,62 +48,78 @@ class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier() : super(AuthState());
 
   Future<void> login(String email, String password) async {
-    // Start loading and clear previous errors
     state = state.copyWith(isLoading: true, error: null);
 
-    // Simulate network delay
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      final response = await ApiService.post(ApiConstants.login, {
+        'email': email,
+        'password': password,
+      });
 
-    // Specific Credential Validation
-    if (email == 'aasifdev5@gmail.com' && password == '987654321') {
-      state = state.copyWith(
-        isAuthenticated: true,
-        isLoading: false,
-        user: User(
-          id: '1',
-          name: 'Aasif Ahmed',
-          email: email,
-          phone: '+1 234 567 890',
-          photoUrl: 'https://i.pravatar.cc/300?img=11',
-        ),
-      );
-    } else {
-      // Return error if credentials don't match
+      if (response['success'] == true) {
+        final data = response['data'];
+        final token = data['token'] as String;
+        final userData = data['user'] as Map<String, dynamic>;
+        final driverData = data['driver'] as Map<String, dynamic>;
+
+        // Set token for future requests
+        ApiService.setToken(token);
+
+        state = state.copyWith(
+          isAuthenticated: true,
+          isLoading: false,
+          token: token,
+          driverStatus: driverData['status'] as String?,
+          user: User(
+            id: userData['id'].toString(),
+            name: userData['name'] as String,
+            email: userData['email'] as String,
+            phone: userData['phone'] as String? ?? '',
+            photoUrl: userData['profile_photo'] as String? ??
+                'https://i.pravatar.cc/300',
+          ),
+        );
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          isAuthenticated: false,
+          error: response['message'] ?? 'Login failed',
+        );
+      }
+    } catch (e) {
       state = state.copyWith(
         isLoading: false,
         isAuthenticated: false,
-        error: 'Invalid email or password. Please try again.',
+        error: e.toString(),
       );
     }
   }
 
-  Future<void> register(
-    String name,
-    String email,
-    String phone,
-    String password,
-  ) async {
-    state = state.copyWith(isLoading: true, error: null);
-    await Future.delayed(const Duration(seconds: 2));
+  Future<void> logout() async {
+    try {
+      await ApiService.post(ApiConstants.logout, {});
+    } catch (e) {
+      // Ignore logout errors
+    }
 
-    state = state.copyWith(
-      isAuthenticated: true,
-      isLoading: false,
-      user: User(
-        id: '1',
-        name: name,
-        email: email,
-        phone: phone,
-        photoUrl: 'https://i.pravatar.cc/300?img=11',
-      ),
-    );
-  }
-
-  void logout() {
+    // Clear token and state
+    ApiService.clearToken();
     state = AuthState();
   }
 
   void clearError() {
     state = state.copyWith(error: null);
+  }
+
+  // Check if driver can go online (approved status)
+  bool get canGoOnline {
+    final status = state.driverStatus;
+    return status == 'available' || status == 'offline';
+  }
+
+  // Check if driver is pending approval
+  bool get isPendingApproval {
+    final status = state.driverStatus;
+    return status == 'pending' || status == 'under_review';
   }
 }
