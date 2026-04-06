@@ -7,11 +7,12 @@ import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/splash/splash_screen.dart';
-import 'services/api_service.dart'; // ADD THIS IMPORT
+import 'services/api_service.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  ApiService.initialize();
+  await ApiService.initialize();
+
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -19,14 +20,21 @@ void main() {
       statusBarIconBrightness: Brightness.light,
     ),
   );
+
   runApp(const ProviderScope(child: MyApp()));
 }
 
-class MyApp extends ConsumerWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> {
+  @override
+  Widget build(BuildContext context) {
+    // ✅ Fixed: Use ref.watch() directly, not as a parameter
     final settings = ref.watch(settingsProvider);
 
     // Show loading while initializing
@@ -49,9 +57,9 @@ class MyApp extends ConsumerWidget {
     }
 
     return MaterialApp(
-      title: 'Avaroa Delivery', // Updated app name
+      title: 'Avaroa Delivery',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme, // Single theme, no isTaxi parameter
+      theme: AppTheme.lightTheme,
       home: const SplashScreen(),
     );
   }

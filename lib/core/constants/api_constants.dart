@@ -1,6 +1,6 @@
 // lib/core/constants/api_constants.dart
 class ApiConstants {
-  // FIX: Removed trailing space after /api
+  // FIX: Removed trailing space
   static const String baseUrl = 'https://deliveryavaroa.info/api';
 
   // Auth
@@ -24,6 +24,7 @@ class ApiConstants {
 
   // Driver Profile
   static const String driverProfile = '/driver/profile';
+  static const String driverUpdateProfile = '/driver/profile'; // PUT
   static const String driverAvailability = '/driver/availability';
   static const String driverStats = '/driver/stats';
   static const String driverOnline = '/driver/online';
@@ -31,11 +32,12 @@ class ApiConstants {
   static const String driverLocation = '/driver/location';
   static const String driverStatus = '/driver/status';
 
-  // Documents (DocumentsScreen)
+  // Documents
   static const String driverDocuments = '/driver/documents';
+  static const String driverDocumentsUpload = '/driver/documents';
   static String driverDocumentDelete(String id) => '/driver/documents/$id';
 
-  // Deliveries (PodScreen)
+  // Deliveries
   static const String deliveriesAvailable = '/deliveries/available';
   static const String deliveriesActive = '/deliveries/active';
   static const String deliveriesHistory = '/deliveries/history';
@@ -45,17 +47,17 @@ class ApiConstants {
   static String deliveryComplete(String id) => '/deliveries/$id/complete';
   static String deliveryGetPod(String id) => '/deliveries/$id/pod';
 
-  // Wallet APIs
+  // Wallet
   static const String driverWallet = '/driver/wallet';
   static const String driverWalletTransactions = '/driver/wallet/transactions';
   static const String driverWalletTopup = '/driver/wallet/topup-request';
 
-  // Earnings APIs
+  // Earnings
   static const String driverEarnings = '/driver/earnings';
   static const String driverEarningsDaily = '/driver/earnings/daily';
   static const String driverEarningsTransactions =
       '/driver/earnings/transactions';
 
-  // Dashboard/Home API
+  // Dashboard
   static const String driverDashboard = '/driver/dashboard';
 }

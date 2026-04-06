@@ -6,86 +6,53 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/file_picker_helper.dart';
+import '../../providers/driver_provider.dart';
 import '../../widgets/common/bottom_sheet_picker.dart';
-import '../../widgets/common/file_preview_widget.dart';
 
-final profileEditProvider =
-    StateNotifierProvider<ProfileEditNotifier, ProfileEditState>((ref) {
-  return ProfileEditNotifier();
-});
-
-class ProfileEditState {
-  final String name;
-  final String phone;
-  final String email;
-  final String? currentPhotoUrl;
-  final PickedFile? newPhoto;
-  final bool isLoading;
-  final bool hasChanges;
-
-  ProfileEditState({
-    this.name = 'John Doe',
-    this.phone = '+591 70000000',
-    this.email = 'john@example.com',
-    this.currentPhotoUrl = 'https://i.pravatar.cc/300',
-    this.newPhoto,
-    this.isLoading = false,
-    this.hasChanges = false,
-  });
-
-  ProfileEditState copyWith({
-    String? name,
-    String? phone,
-    String? email,
-    String? currentPhotoUrl,
-    PickedFile? newPhoto,
-    bool? isLoading,
-    bool? hasChanges,
-  }) {
-    return ProfileEditState(
-      name: name ?? this.name,
-      phone: phone ?? this.phone,
-      email: email ?? this.email,
-      currentPhotoUrl: currentPhotoUrl ?? this.currentPhotoUrl,
-      newPhoto: newPhoto ?? this.newPhoto,
-      isLoading: isLoading ?? this.isLoading,
-      hasChanges: hasChanges ?? this.hasChanges,
-    );
-  }
-}
-
-class ProfileEditNotifier extends StateNotifier<ProfileEditState> {
-  ProfileEditNotifier() : super(ProfileEditState());
-
-  void updateName(String value) =>
-      state = state.copyWith(name: value, hasChanges: true);
-  void updatePhone(String value) =>
-      state = state.copyWith(phone: value, hasChanges: true);
-  void setNewPhoto(PickedFile file) =>
-      state = state.copyWith(newPhoto: file, hasChanges: true);
-  void removeNewPhoto() =>
-      state = state.copyWith(newPhoto: null, hasChanges: true);
-
-  Future<void> saveProfile() async {
-    state = state.copyWith(isLoading: true);
-    // Simulate API call
-    await Future.delayed(const Duration(seconds: 2));
-    state = state.copyWith(
-      isLoading: false,
-      hasChanges: false,
-      currentPhotoUrl: state.newPhoto?.path ?? state.currentPhotoUrl,
-      newPhoto: null,
-    );
-  }
-}
-
-class EditProfileScreen extends ConsumerWidget {
+class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(profileEditProvider);
-    final notifier = ref.read(profileEditProvider.notifier);
+  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
+  late TextEditingController _nameController;
+  late TextEditingController _phoneController;
+  bool _hasChanges = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final profile = ref.read(driverProvider).profile;
+    _nameController = TextEditingController(text: profile?.fullName ?? '');
+    _phoneController = TextEditingController(text: profile?.phone ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  void _checkChanges() {
+    final profile = ref.read(driverProvider).profile;
+
+    final hasChanges =
+        _nameController.text.trim() != (profile?.fullName ?? '') ||
+            _phoneController.text.trim() != (profile?.phone ?? '') ||
+            ref.read(driverProvider).pendingPhoto != null;
+
+    if (_hasChanges != hasChanges) {
+      setState(() => _hasChanges = hasChanges);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(driverProvider);
+    final notifier = ref.read(driverProvider.notifier);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -103,13 +70,18 @@ class EditProfileScreen extends ConsumerWidget {
         ),
         centerTitle: true,
         actions: [
-          if (state.hasChanges)
+          if (_hasChanges)
             TextButton(
-              onPressed: state.isLoading
+              onPressed: state.isUpdating
                   ? null
                   : () async {
-                      await notifier.saveProfile();
-                      if (context.mounted) {
+                      final success = await notifier.updateProfile(
+                        fullName: _nameController.text.trim(),
+                        phone: _phoneController.text.trim(),
+                        photo: state.pendingPhoto,
+                      );
+
+                      if (success && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
@@ -124,10 +96,17 @@ class EditProfileScreen extends ConsumerWidget {
                           ),
                         );
                         Navigator.pop(context);
+                      } else if (state.error != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(state.error!),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
                       }
                     },
-              child: state.isLoading
-                  ? SizedBox(
+              child: state.isUpdating
+                  ? const SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
@@ -160,10 +139,14 @@ class EditProfileScreen extends ConsumerWidget {
   }
 
   Widget _buildPhotoSection(
-      BuildContext context, WidgetRef ref, ProfileEditState state) {
-    final hasNewPhoto = state.newPhoto != null;
-    final displayUrl =
-        hasNewPhoto ? state.newPhoto!.path : state.currentPhotoUrl;
+      BuildContext context, WidgetRef ref, DriverState state) {
+    final hasNewPhoto = state.pendingPhoto != null;
+
+    final displayUrl = hasNewPhoto
+        ? state.pendingPhoto!.path
+        : (state.profile?.photoUrl?.isNotEmpty == true
+            ? state.profile!.photoUrl!
+            : 'https://i.pravatar.cc/300');
 
     return Center(
       child: Column(
@@ -190,13 +173,13 @@ class EditProfileScreen extends ConsumerWidget {
                 child: ClipOval(
                   child: hasNewPhoto
                       ? Image.file(
-                          File(displayUrl!),
+                          File(displayUrl),
                           fit: BoxFit.cover,
                           width: 120,
                           height: 120,
                         )
                       : Image.network(
-                          displayUrl!,
+                          displayUrl,
                           fit: BoxFit.cover,
                           width: 120,
                           height: 120,
@@ -252,8 +235,10 @@ class EditProfileScreen extends ConsumerWidget {
                   top: 0,
                   right: 0,
                   child: GestureDetector(
-                    onTap: () =>
-                        ref.read(profileEditProvider.notifier).removeNewPhoto(),
+                    onTap: () {
+                      ref.read(driverProvider.notifier).removePendingPhoto();
+                      _checkChanges();
+                    },
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
@@ -261,11 +246,8 @@ class EditProfileScreen extends ConsumerWidget {
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),
-                      child: const Icon(
-                        Icons.close,
-                        color: Colors.white,
-                        size: 16,
-                      ),
+                      child: const Icon(Icons.close,
+                          color: Colors.white, size: 16),
                     ),
                   ),
                 ),
@@ -286,7 +268,7 @@ class EditProfileScreen extends ConsumerWidget {
   }
 
   Widget _buildFormSection(
-      BuildContext context, WidgetRef ref, ProfileEditState state) {
+      BuildContext context, WidgetRef ref, DriverState state) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -314,22 +296,22 @@ class EditProfileScreen extends ConsumerWidget {
           const SizedBox(height: 24),
           _buildTextField(
             label: 'Nombre Completo',
-            value: state.name,
+            controller: _nameController,
             icon: Icons.person_outline_rounded,
-            onChanged: ref.read(profileEditProvider.notifier).updateName,
+            onChanged: (_) => _checkChanges(),
           ),
           const SizedBox(height: 20),
           _buildTextField(
             label: 'Teléfono',
-            value: state.phone,
+            controller: _phoneController,
             icon: Icons.phone_android_outlined,
             keyboardType: TextInputType.phone,
-            onChanged: ref.read(profileEditProvider.notifier).updatePhone,
+            onChanged: (_) => _checkChanges(),
           ),
           const SizedBox(height: 20),
           _buildTextField(
             label: 'Correo Electrónico',
-            value: state.email,
+            value: state.profile?.email ?? '',
             icon: Icons.email_outlined,
             isEnabled: false,
             helperText: 'El correo no puede ser modificado',
@@ -341,7 +323,8 @@ class EditProfileScreen extends ConsumerWidget {
 
   Widget _buildTextField({
     required String label,
-    required String value,
+    String? value,
+    TextEditingController? controller,
     required IconData icon,
     bool isEnabled = true,
     TextInputType? keyboardType,
@@ -349,10 +332,10 @@ class EditProfileScreen extends ConsumerWidget {
     Function(String)? onChanged,
   }) {
     return TextFormField(
-      initialValue: value,
-      enabled: isEnabled,
+      controller: controller,
       keyboardType: keyboardType,
       onChanged: onChanged,
+      enabled: isEnabled,
       style: GoogleFonts.inter(
         fontSize: 15,
         fontWeight: FontWeight.w500,
@@ -424,7 +407,8 @@ class EditProfileScreen extends ConsumerWidget {
             final file =
                 await FilePickerHelper.pickFile(source: FileSource.camera);
             if (file != null && file.isImage) {
-              ref.read(profileEditProvider.notifier).setNewPhoto(file);
+              ref.read(driverProvider.notifier).setPendingPhoto(file);
+              _checkChanges();
             }
           },
         ),
@@ -437,18 +421,20 @@ class EditProfileScreen extends ConsumerWidget {
             final file =
                 await FilePickerHelper.pickFile(source: FileSource.gallery);
             if (file != null && file.isImage) {
-              ref.read(profileEditProvider.notifier).setNewPhoto(file);
+              ref.read(driverProvider.notifier).setPendingPhoto(file);
+              _checkChanges();
             }
           },
         ),
-        if (ref.read(profileEditProvider).newPhoto != null)
+        if (ref.read(driverProvider).pendingPhoto != null)
           PickerOption(
             icon: Icons.delete_outline,
             label: 'Eliminar foto',
             subtitle: 'Quitar foto seleccionada',
             color: Colors.red,
             onTap: () {
-              ref.read(profileEditProvider.notifier).removeNewPhoto();
+              ref.read(driverProvider.notifier).removePendingPhoto();
+              _checkChanges();
             },
           ),
       ],

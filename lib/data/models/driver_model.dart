@@ -1,3 +1,4 @@
+// lib/models/driver_profile.dart
 import '../../core/enums/app_enums.dart';
 
 class DriverProfile {
@@ -10,6 +11,9 @@ class DriverProfile {
   final double rating;
   final int totalTrips;
   final String? photoUrl;
+  final bool isOnline; // ADDED: Online status
+  final String status; // ADDED: String status from API
+  final DriverStatus driverStatus; // ADDED: Enum status for UI logic
 
   DriverProfile({
     required this.fullName,
@@ -21,6 +25,9 @@ class DriverProfile {
     this.rating = 5.0,
     this.totalTrips = 0,
     this.photoUrl,
+    this.isOnline = false,
+    this.status = 'offline',
+    this.driverStatus = DriverStatus.offline,
   });
 
   DriverProfile copyWith({
@@ -33,6 +40,9 @@ class DriverProfile {
     double? rating,
     int? totalTrips,
     String? photoUrl,
+    bool? isOnline,
+    String? status,
+    DriverStatus? driverStatus,
   }) {
     return DriverProfile(
       fullName: fullName ?? this.fullName,
@@ -44,42 +54,54 @@ class DriverProfile {
       rating: rating ?? this.rating,
       totalTrips: totalTrips ?? this.totalTrips,
       photoUrl: photoUrl ?? this.photoUrl,
+      isOnline: isOnline ?? this.isOnline,
+      status: status ?? this.status,
+      driverStatus: driverStatus ?? this.driverStatus,
     );
   }
-}
 
-class Document {
-  final String id;
-  final String type;
-  final String name;
-  final String status;
-  final String? url;
-  final DateTime? expiryDate;
+  /// Create from API response data
+  factory DriverProfile.fromJson(Map<String, dynamic> json) {
+    final String statusStr = json['status'] ?? 'offline';
+    final bool isOnline = json['isOnline'] ?? false;
 
-  Document({
-    required this.id,
-    required this.type,
-    required this.name,
-    required this.status,
-    this.url,
-    this.expiryDate,
-  });
+    // Map string status to enum
+    DriverStatus drvStatus = DriverStatus.offline;
+    if (isOnline || statusStr == 'online' || statusStr == 'available') {
+      drvStatus = DriverStatus.online;
+    } else if (statusStr == 'blocked') {
+      drvStatus = DriverStatus.blocked;
+    }
 
-  Document copyWith({
-    String? id,
-    String? type,
-    String? name,
-    String? status,
-    String? url,
-    DateTime? expiryDate,
-  }) {
-    return Document(
-      id: id ?? this.id,
-      type: type ?? this.type,
-      name: name ?? this.name,
-      status: status ?? this.status,
-      url: url ?? this.url,
-      expiryDate: expiryDate ?? this.expiryDate,
+    return DriverProfile(
+      fullName: json['fullName'] ?? '',
+      phone: json['phone'] ?? '',
+      email: json['email'] ?? '',
+      licenseNumber: json['licenseNumber'] ?? '',
+      vehicleType: json['vehicleType'] ?? 'CAR',
+      vehicleNumber: json['vehicleNumber'] ?? '',
+      rating: (json['rating'] ?? 5.0).toDouble(),
+      totalTrips: json['totalTrips'] ?? 0,
+      photoUrl: json['photoUrl'],
+      isOnline: isOnline,
+      status: statusStr,
+      driverStatus: drvStatus,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'fullName': fullName,
+      'phone': phone,
+      'email': email,
+      'licenseNumber': licenseNumber,
+      'vehicleType': vehicleType,
+      'vehicleNumber': vehicleNumber,
+      'rating': rating,
+      'totalTrips': totalTrips,
+      'photoUrl': photoUrl,
+      'isOnline': isOnline,
+      'status': status,
+    };
   }
 }

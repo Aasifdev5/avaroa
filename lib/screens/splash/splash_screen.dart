@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/api_service.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../auth/login_screen.dart';
 import '../main_screen.dart';
@@ -34,19 +35,36 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _initializeApp() async {
-    await Future.delayed(const Duration(seconds: 3));
+    // Show splash for minimum 2 seconds
+    await Future.delayed(const Duration(seconds: 2));
 
     if (!mounted) return;
 
     final settings = ref.read(settingsProvider);
-    final auth = ref.read(authProvider);
 
+    // Check if user has seen onboarding
     if (!settings.hasSeenOnboarding) {
       _navigate(const OnboardingScreen());
-    } else if (!auth.isAuthenticated) {
-      _navigate(const LoginScreen());
+      return;
+    }
+
+    // Check if user is authenticated
+    final isAuthenticated = await ApiService.isAuthenticated();
+
+    if (isAuthenticated) {
+      // Validate the session
+      final authNotifier = ref.read(authProvider.notifier);
+      final isValid = await authNotifier.validateSession();
+
+      if (!mounted) return;
+
+      if (isValid) {
+        _navigate(const MainScreen());
+      } else {
+        _navigate(const LoginScreen());
+      }
     } else {
-      _navigate(const MainScreen());
+      _navigate(const LoginScreen());
     }
   }
 

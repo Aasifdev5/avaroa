@@ -6,126 +6,30 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/file_picker_helper.dart';
+import '../../providers/documents_provider.dart';
 import '../../widgets/common/bottom_sheet_picker.dart';
 import '../../widgets/common/file_preview_widget.dart';
 
-// Model for document with upload capability
-class DriverDocument {
-  final String id;
-  final String name;
-  final String? existingUrl;
-  final PickedFile? newFile;
-  final DocumentStatus status;
-  final DateTime? expiryDate;
-  final String? rejectionReason;
-
-  DriverDocument({
-    required this.id,
-    required this.name,
-    this.existingUrl,
-    this.newFile,
-    required this.status,
-    this.expiryDate,
-    this.rejectionReason,
-  });
-
-  DriverDocument copyWith({
-    String? id,
-    String? name,
-    String? existingUrl,
-    PickedFile? newFile,
-    DocumentStatus? status,
-    DateTime? expiryDate,
-    String? rejectionReason,
-  }) {
-    return DriverDocument(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      existingUrl: existingUrl ?? this.existingUrl,
-      newFile: newFile ?? this.newFile,
-      status: status ?? this.status,
-      expiryDate: expiryDate ?? this.expiryDate,
-      rejectionReason: rejectionReason ?? this.rejectionReason,
-    );
-  }
-
-  bool get hasPendingUpload => newFile != null;
-  bool get isVerified => status == DocumentStatus.verified;
-  bool get isRejected => status == DocumentStatus.rejected;
-  bool get isPending => status == DocumentStatus.pending;
-}
-
-enum DocumentStatus { verified, pending, rejected }
-
-// State management
-final documentsProvider =
-    StateNotifierProvider<DocumentsNotifier, List<DriverDocument>>((ref) {
-  return DocumentsNotifier();
-});
-
-class DocumentsNotifier extends StateNotifier<List<DriverDocument>> {
-  DocumentsNotifier()
-      : super([
-          DriverDocument(
-            id: '1',
-            name: 'Licencia de Conducir',
-            existingUrl: 'https://example.com/license.pdf',
-            status: DocumentStatus.verified,
-            expiryDate: DateTime(2026, 12, 20),
-          ),
-          DriverDocument(
-            id: '2',
-            name: 'Seguro Vehicular (SOAT)',
-            status: DocumentStatus.rejected,
-            rejectionReason: 'Documento borroso, por favor subir nuevamente',
-          ),
-          DriverDocument(
-            id: '3',
-            name: 'Antecedentes Penales',
-            status: DocumentStatus.pending,
-          ),
-        ]);
-
-  void updateDocumentFile(String id, PickedFile file) {
-    state = state.map((doc) {
-      if (doc.id == id) {
-        return doc.copyWith(newFile: file, status: DocumentStatus.pending);
-      }
-      return doc;
-    }).toList();
-  }
-
-  void removeNewFile(String id) {
-    state = state.map((doc) {
-      if (doc.id == id) {
-        return doc.copyWith(newFile: null);
-      }
-      return doc;
-    }).toList();
-  }
-
-  Future<void> uploadDocument(String id) async {
-    // Simulate API call
-    await Future.delayed(const Duration(seconds: 2));
-    state = state.map((doc) {
-      if (doc.id == id) {
-        return doc.copyWith(
-          newFile: null,
-          existingUrl: doc.newFile?.path,
-          status: DocumentStatus.pending,
-        );
-      }
-      return doc;
-    }).toList();
-  }
-}
-
-class DocumentsScreen extends ConsumerWidget {
+class DocumentsScreen extends ConsumerStatefulWidget {
   const DocumentsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final documents = ref.watch(documentsProvider);
+  ConsumerState<DocumentsScreen> createState() => _DocumentsScreenState();
+}
+
+class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      ref.read(documentProvider.notifier).fetchDocuments();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(documentProvider);
+    final notifier = ref.read(documentProvider.notifier);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -156,7 +60,7 @@ class DocumentsScreen extends ConsumerWidget {
                 Icon(Icons.verified, size: 16, color: AppColors.success),
                 const SizedBox(width: 4),
                 Text(
-                  '${documents.where((d) => d.isVerified).length}/${documents.length}',
+                  '${state.verifiedCount}/${state.totalCount}',
                   style: GoogleFonts.inter(
                     color: AppColors.success,
                     fontWeight: FontWeight.w600,
@@ -168,13 +72,50 @@ class DocumentsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(20),
-        itemCount: documents.length,
-        itemBuilder: (context, index) {
-          final doc = documents[index];
-          return _buildDocumentCard(context, ref, doc, index);
-        },
+      body: state.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : state.error != null
+              ? _buildErrorState(state.error!)
+              : ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: state.documents.length,
+                  itemBuilder: (context, index) {
+                    final doc = state.documents[index];
+                    return _buildDocumentCard(context, ref, doc, index);
+                  },
+                ),
+    );
+  }
+
+  Widget _buildErrorState(String error) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
+          const SizedBox(height: 16),
+          Text(
+            'Error al cargar',
+            style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey[800],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            error,
+            style: GoogleFonts.inter(color: Colors.grey[600]),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: () {
+              ref.read(documentProvider.notifier).fetchDocuments();
+            },
+            child: const Text('Reintentar'),
+          ),
+        ],
       ),
     );
   }
@@ -182,9 +123,12 @@ class DocumentsScreen extends ConsumerWidget {
   Widget _buildDocumentCard(
     BuildContext context,
     WidgetRef ref,
-    DriverDocument doc,
+    DriverDocument doc, // FIXED: Type now recognized with proper import
     int index,
   ) {
+    final notifier = ref.read(documentProvider.notifier);
+    final state = ref.watch(documentProvider);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
@@ -201,7 +145,6 @@ class DocumentsScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header with status
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -265,15 +208,12 @@ class DocumentsScreen extends ConsumerWidget {
               ],
             ),
           ),
-
-          // Content area
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Existing document preview
-                if (doc.existingUrl != null && !doc.hasPendingUpload) ...[
+                if (doc.url != null && !doc.hasPendingUpload) ...[
                   Text(
                     'Documento Actual',
                     style: GoogleFonts.inter(
@@ -285,15 +225,13 @@ class DocumentsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   FilePreviewWidget(
-                    networkUrl: doc.existingUrl,
+                    networkUrl: doc.url,
                     height: 180,
                     showRemoveButton: false,
                     onView: () => _showFullScreenPreview(context, doc),
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // New file preview (pending upload)
                 if (doc.hasPendingUpload) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -320,7 +258,7 @@ class DocumentsScreen extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                doc.newFile!.displaySize,
+                                doc.pendingFile!.displaySize,
                                 style: GoogleFonts.inter(
                                   fontSize: 12,
                                   color: Colors.grey[600],
@@ -330,11 +268,7 @@ class DocumentsScreen extends ConsumerWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed: () {
-                            ref
-                                .read(documentsProvider.notifier)
-                                .removeNewFile(doc.id);
-                          },
+                          onPressed: () => notifier.removePendingFile(doc.id),
                           child: Text(
                             'Quitar',
                             style: GoogleFonts.inter(color: Colors.red),
@@ -345,14 +279,28 @@ class DocumentsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   FilePreviewWidget(
-                    file: doc.newFile,
+                    file: doc.pendingFile,
                     height: 200,
                     showRemoveButton: false,
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // Rejection reason
+                if (state.isUploading && doc.hasPendingUpload) ...[
+                  LinearProgressIndicator(
+                    backgroundColor: Colors.grey[200],
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(AppColors.brandBlue),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    state.uploadProgress ?? 'Subiendo...',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (doc.isRejected && doc.rejectionReason != null) ...[
                   Container(
                     padding: const EdgeInsets.all(16),
@@ -395,8 +343,6 @@ class DocumentsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // Expiry date
                 if (doc.expiryDate != null) ...[
                   Row(
                     children: [
@@ -417,17 +363,13 @@ class DocumentsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // Action buttons
-                if (doc.hasPendingUpload)
+                if (doc.hasPendingUpload && !state.isUploading)
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () async {
-                        await ref
-                            .read(documentsProvider.notifier)
-                            .uploadDocument(doc.id);
-                        if (context.mounted) {
+                        final success = await notifier.uploadDocument(doc.id);
+                        if (success && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
@@ -462,19 +404,17 @@ class DocumentsScreen extends ConsumerWidget {
                       ),
                     ),
                   )
-                else if (!doc.isVerified)
+                else if (!doc.isVerified && !state.isUploading)
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
                       onPressed: () => _showFilePicker(context, ref, doc),
                       icon: Icon(
-                        doc.existingUrl != null
-                            ? Icons.refresh
-                            : Icons.upload_file,
+                        doc.url != null ? Icons.refresh : Icons.upload_file,
                         size: 20,
                       ),
                       label: Text(
-                        doc.existingUrl != null
+                        doc.url != null
                             ? 'Actualizar Documento'
                             : 'Subir Documento',
                         style: GoogleFonts.inter(
@@ -516,9 +456,7 @@ class DocumentsScreen extends ConsumerWidget {
               source: FileSource.camera,
             );
             if (file != null) {
-              ref
-                  .read(documentsProvider.notifier)
-                  .updateDocumentFile(doc.id, file);
+              ref.read(documentProvider.notifier).setPendingFile(doc.id, file);
             }
           },
         ),
@@ -532,9 +470,7 @@ class DocumentsScreen extends ConsumerWidget {
               source: FileSource.gallery,
             );
             if (file != null) {
-              ref
-                  .read(documentsProvider.notifier)
-                  .updateDocumentFile(doc.id, file);
+              ref.read(documentProvider.notifier).setPendingFile(doc.id, file);
             }
           },
         ),
@@ -548,9 +484,7 @@ class DocumentsScreen extends ConsumerWidget {
               source: FileSource.files,
             );
             if (file != null) {
-              ref
-                  .read(documentsProvider.notifier)
-                  .updateDocumentFile(doc.id, file);
+              ref.read(documentProvider.notifier).setPendingFile(doc.id, file);
             }
           },
         ),
@@ -575,7 +509,6 @@ class DocumentsScreen extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Header
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -602,10 +535,9 @@ class DocumentsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              // Preview
               Flexible(
                 child: FilePreviewWidget(
-                  networkUrl: doc.existingUrl,
+                  networkUrl: doc.url,
                   height: MediaQuery.of(context).size.height * 0.6,
                   showRemoveButton: false,
                 ),

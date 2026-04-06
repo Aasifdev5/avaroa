@@ -47,6 +47,53 @@ class AuthState {
 class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier() : super(AuthState());
 
+  // ✅ Add this method to validate existing session
+  Future<bool> validateSession() async {
+    state = state.copyWith(isLoading: true);
+
+    try {
+      // Try to fetch driver profile to validate token
+      final response = await ApiService.get(ApiConstants.driverProfile);
+
+      if (response['success'] == true) {
+        final data = response['data'];
+        final profileData = data['profile'];
+        final token = await ApiService.getToken() ?? '';
+
+        state = state.copyWith(
+          isAuthenticated: true,
+          isLoading: false,
+          token: token,
+          driverStatus: data['status'] ?? 'offline',
+          user: User(
+            id: profileData['id']?.toString() ?? '0',
+            name: profileData['fullName'] ?? '',
+            email: profileData['email'] ?? '',
+            phone: profileData['phone'] ?? '',
+            photoUrl: profileData['photoUrl'] ?? 'https://i.pravatar.cc/300',
+          ),
+        );
+        return true;
+      } else {
+        await ApiService.clearToken();
+        state = state.copyWith(
+          isLoading: false,
+          isAuthenticated: false,
+        );
+        return false;
+      }
+    } catch (e) {
+      // Token is invalid or expired
+      await ApiService.clearToken();
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: false,
+        error: e.toString(),
+      );
+      return false;
+    }
+  }
+
   Future<void> login(String email, String password) async {
     state = state.copyWith(isLoading: true, error: null);
 
@@ -63,7 +110,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final driverData = data['driver'] as Map<String, dynamic>;
 
         // Set token for future requests
-        ApiService.setToken(token);
+        await ApiService.setToken(token);
 
         state = state.copyWith(
           isAuthenticated: true,
@@ -103,7 +150,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
 
     // Clear token and state
-    ApiService.clearToken();
+    await ApiService.clearToken();
     state = AuthState();
   }
 

@@ -373,14 +373,13 @@ class RechargeBottomSheet extends StatelessWidget {
                   avatar: Icon(
                     Icons.attach_money,
                     size: 18,
-                    color: AppColors.brandBlue, // UPDATED
+                    color: AppColors.brandBlue,
                   ),
                   label: Text(
                     '$amount Bs',
                     style: GoogleFonts.inter(fontWeight: FontWeight.w600),
                   ),
-                  backgroundColor:
-                      AppColors.brandBlue.withOpacity(0.1), // UPDATED
+                  backgroundColor: AppColors.brandBlue.withOpacity(0.1),
                   side: BorderSide.none,
                   onPressed: () => _openWhatsApp(amount),
                 );
@@ -390,19 +389,18 @@ class RechargeBottomSheet extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.brandBlue.withOpacity(0.1), // UPDATED
+                color: AppColors.brandBlue.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline,
-                      color: AppColors.brandBlue), // UPDATED
+                  Icon(Icons.info_outline, color: AppColors.brandBlue),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'El administrador validará tu pago y aprobará la recarga en breve',
                       style: GoogleFonts.inter(
-                        color: AppColors.brandBlue, // UPDATED
+                        color: AppColors.brandBlue,
                         fontSize: 13,
                       ),
                     ),
@@ -423,7 +421,7 @@ class RechargeBottomSheet extends StatelessWidget {
       'Adjunto comprobante de pago...',
     );
 
-    final url = 'https://wa.me/+59177267922?text= $message';
+    final url = 'https://wa.me/+59177267922?text=$message';
 
     final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {
