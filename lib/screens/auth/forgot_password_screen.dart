@@ -4,137 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:pinput/pinput.dart'; // Ensure this is imported
+import 'package:pinput/pinput.dart';
 import '../../core/constants/app_colors.dart';
+import '../../providers/forgot_password_provider.dart';
 import '../../widgets/common/custom_button.dart';
-
-// --- State & Notifier ---
-
-enum ForgotPasswordStep { email, otp, newPassword, success }
-
-class ForgotPasswordState {
-  final ForgotPasswordStep step;
-  final String email;
-  final String otp;
-  final String newPassword;
-  final String confirmPassword;
-  final bool isLoading;
-  final String? error;
-  final int countdown;
-
-  ForgotPasswordState({
-    this.step = ForgotPasswordStep.email,
-    this.email = '',
-    this.otp = '',
-    this.newPassword = '',
-    this.confirmPassword = '',
-    this.isLoading = false,
-    this.error,
-    this.countdown = 0,
-  });
-
-  ForgotPasswordState copyWith({
-    ForgotPasswordStep? step,
-    String? email,
-    String? otp,
-    String? newPassword,
-    String? confirmPassword,
-    bool? isLoading,
-    String? error,
-    int? countdown,
-  }) {
-    return ForgotPasswordState(
-      step: step ?? this.step,
-      email: email ?? this.email,
-      otp: otp ?? this.otp,
-      newPassword: newPassword ?? this.newPassword,
-      confirmPassword: confirmPassword ?? this.confirmPassword,
-      isLoading: isLoading ?? this.isLoading,
-      error: error ?? this.error,
-      countdown: countdown ?? this.countdown,
-    );
-  }
-
-  bool get canResendOtp => countdown == 0;
-  bool get passwordsMatch =>
-      newPassword == confirmPassword && newPassword.isNotEmpty;
-  bool get isValidPassword => newPassword.length >= 6;
-}
-
-class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
-  ForgotPasswordNotifier() : super(ForgotPasswordState());
-
-  void setEmail(String value) =>
-      state = state.copyWith(email: value, error: null);
-  void setOtp(String value) => state = state.copyWith(otp: value, error: null);
-  void setNewPassword(String value) =>
-      state = state.copyWith(newPassword: value, error: null);
-  void setConfirmPassword(String value) =>
-      state = state.copyWith(confirmPassword: value, error: null);
-
-  Future<void> sendResetEmail() async {
-    if (state.email.isEmpty ||
-        !RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(state.email)) {
-      state = state.copyWith(error: 'Ingrese un correo válido');
-      return;
-    }
-    state = state.copyWith(isLoading: true, error: null);
-    await Future.delayed(const Duration(seconds: 2));
-    state = state.copyWith(
-        isLoading: false, step: ForgotPasswordStep.otp, countdown: 60);
-    _startCountdown();
-  }
-
-  Future<void> verifyOtp() async {
-    if (state.otp.length != 6) {
-      state = state.copyWith(error: 'Ingrese el código de 6 dígitos');
-      return;
-    }
-    state = state.copyWith(isLoading: true, error: null);
-    await Future.delayed(const Duration(seconds: 1));
-    state =
-        state.copyWith(isLoading: false, step: ForgotPasswordStep.newPassword);
-  }
-
-  Future<void> resetPassword() async {
-    if (!state.isValidPassword) {
-      state = state.copyWith(error: 'Mínimo 6 caracteres');
-      return;
-    }
-    if (!state.passwordsMatch) {
-      state = state.copyWith(error: 'Las contraseñas no coinciden');
-      return;
-    }
-    state = state.copyWith(isLoading: true, error: null);
-    await Future.delayed(const Duration(seconds: 2));
-    state = state.copyWith(isLoading: false, step: ForgotPasswordStep.success);
-  }
-
-  void _startCountdown() {
-    Future.doWhile(() async {
-      await Future.delayed(const Duration(seconds: 1));
-      if (state.countdown > 0) {
-        state = state.copyWith(countdown: state.countdown - 1);
-        return true;
-      }
-      return false;
-    });
-  }
-
-  Future<void> resendOtp() async {
-    if (!state.canResendOtp) return;
-    state = state.copyWith(isLoading: true, countdown: 60);
-    await Future.delayed(const Duration(seconds: 1));
-    state = state.copyWith(isLoading: false);
-    _startCountdown();
-  }
-}
-
-final forgotPasswordProvider =
-    StateNotifierProvider<ForgotPasswordNotifier, ForgotPasswordState>(
-        (ref) => ForgotPasswordNotifier());
-
-// --- UI Screen ---
 
 class ForgotPasswordScreen extends ConsumerWidget {
   const ForgotPasswordScreen({super.key});
@@ -233,7 +106,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
     );
   }
 
-  // --- Step 2: OTP (THE FIX) ---
+  // --- Step 2: OTP (Dual Channel UI) ---
   Widget _buildOtpStep(
       ForgotPasswordState state, ForgotPasswordNotifier notifier) {
     final defaultPinTheme = PinTheme(
@@ -248,6 +121,46 @@ class ForgotPasswordScreen extends ConsumerWidget {
       ),
     );
 
+    // Build channel indicator
+    Widget channelIndicator = const SizedBox.shrink();
+    if (state.channels.isNotEmpty) {
+      final isDual = state.channels.length > 1;
+      channelIndicator = Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isDual
+              ? Colors.green.withOpacity(0.2)
+              : Colors.white.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isDual ? Colors.green : Colors.white24,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isDual ? Icons.check_circle : Icons.send,
+              color: isDual ? Colors.green : Colors.white70,
+              size: 16,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              isDual
+                  ? 'Enviado a WhatsApp y Email'
+                  : 'Enviado a ${state.channels.first == 'whatsapp' ? 'WhatsApp' : 'Email'}',
+              style: TextStyle(
+                color: isDual ? Colors.green : Colors.white70,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       key: const ValueKey('otp'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,9 +171,10 @@ class ForgotPasswordScreen extends ConsumerWidget {
                 fontWeight: FontWeight.bold,
                 color: Colors.white)),
         const SizedBox(height: 8),
-        Text('Enviamos un código a ${state.email}',
+        Text('Enviamos un código a ${state.maskedEmail ?? state.email}',
             style: TextStyle(color: Colors.white70)),
-        const SizedBox(height: 32),
+        const SizedBox(height: 16),
+        Center(child: channelIndicator),
         _buildGlassCard(
           child: Column(
             children: [
@@ -307,6 +221,17 @@ class ForgotPasswordScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (state.channels.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    'Reenviará a ambos canales',
+                    style: TextStyle(
+                      color: Colors.white38,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -375,7 +300,8 @@ class ForgotPasswordScreen extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                   color: Colors.white)),
           const SizedBox(height: 12),
-          const Text('Contraseña actualizada correctamente.',
+          const Text(
+              'Contraseña actualizada correctamente.\nNotificación enviada a WhatsApp y Email.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 40),
@@ -389,7 +315,6 @@ class ForgotPasswordScreen extends ConsumerWidget {
   }
 
   // --- Helpers ---
-
   Widget _buildProgressIndicator(ForgotPasswordStep currentStep) {
     final steps = ['Email', 'Código', 'Nueva', 'Listo'];
     final currentIndex = ForgotPasswordStep.values.indexOf(currentStep);

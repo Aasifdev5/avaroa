@@ -2,7 +2,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
-import '../utils/secure_storage.dart'; // ✅ ADD THIS
+import '../utils/secure_storage.dart';
 
 class DioClient {
   static final Dio _dio = Dio(
@@ -21,6 +21,7 @@ class DioClient {
         requestHeader: kDebugMode,
         responseBody: kDebugMode,
         error: kDebugMode,
+        logPrint: (object) => debugPrint('🌐 DIO: $object'),
       ),
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -31,11 +32,11 @@ class DioClient {
           }
           return handler.next(options);
         },
-        onError: (DioException e, handler) {
+        onError: (DioException e, handler) async {
           // Handle 401 - Token expired
           if (e.response?.statusCode == 401) {
-            // Clear token and redirect to login
-            clearAuthToken();
+            await clearAuthToken();
+            // You might want to notify the app to redirect to login
           }
           return handler.next(e);
         },
@@ -45,7 +46,6 @@ class DioClient {
   static Dio get instance => _dio;
 
   static Future<void> setAuthToken(String token) async {
-    // Store in secure storage
     await SecureStorage.write('auth_token', token);
   }
 
@@ -55,5 +55,11 @@ class DioClient {
 
   static Future<void> clearAuthToken() async {
     await SecureStorage.delete('auth_token');
+  }
+
+  // Optional: Check if user is logged in
+  static Future<bool> isAuthenticated() async {
+    final token = await _getToken();
+    return token != null && token.isNotEmpty;
   }
 }

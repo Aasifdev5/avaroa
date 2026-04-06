@@ -17,7 +17,7 @@ class ForgotPasswordState {
   final int countdown;
   final String? resetToken;
   final String? maskedEmail;
-  final String? channel; // 'whatsapp' or 'email'
+  final List<String> channels; // ['whatsapp', 'email'] or single
 
   ForgotPasswordState({
     this.step = ForgotPasswordStep.email,
@@ -30,7 +30,7 @@ class ForgotPasswordState {
     this.countdown = 0,
     this.resetToken,
     this.maskedEmail,
-    this.channel,
+    this.channels = const [],
   });
 
   ForgotPasswordState copyWith({
@@ -44,7 +44,7 @@ class ForgotPasswordState {
     int? countdown,
     String? resetToken,
     String? maskedEmail,
-    String? channel,
+    List<String>? channels,
   }) {
     return ForgotPasswordState(
       step: step ?? this.step,
@@ -57,7 +57,7 @@ class ForgotPasswordState {
       countdown: countdown ?? this.countdown,
       resetToken: resetToken ?? this.resetToken,
       maskedEmail: maskedEmail ?? this.maskedEmail,
-      channel: channel ?? this.channel,
+      channels: channels ?? this.channels,
     );
   }
 
@@ -65,6 +65,10 @@ class ForgotPasswordState {
   bool get passwordsMatch =>
       newPassword == confirmPassword && newPassword.isNotEmpty;
   bool get isValidPassword => newPassword.length >= 6;
+
+  // Helper to check if both channels were used
+  bool get sentToBoth => channels.length > 1;
+  String get channelDisplay => channels.join(' y ');
 }
 
 class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
@@ -80,7 +84,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
   void setConfirmPassword(String value) =>
       state = state.copyWith(confirmPassword: value, error: null);
 
-  /// Step 1: Send OTP (WhatsApp preferred, Email fallback)
+  /// Step 1: Send OTP to BOTH WhatsApp AND Email
   Future<bool> sendResetEmail() async {
     if (state.email.isEmpty ||
         !RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(state.email)) {
@@ -92,18 +96,22 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
 
     try {
       final response = await _dio.post(
-        '${ApiConstants.baseUrl}/auth/forgot-password/send-otp',
+        ApiConstants.forgotPasswordSendOtp,
         data: {'email': state.email},
       );
 
       if (response.data['success'] == true) {
         final data = response.data['data'];
+
+        // Parse channels array from backend
+        final channels = List<String>.from(data['channels'] ?? []);
+
         state = state.copyWith(
           isLoading: false,
           step: ForgotPasswordStep.otp,
           countdown: data['countdown'] ?? 60,
           maskedEmail: data['mask'],
-          channel: data['channel'], // 'whatsapp' or 'email'
+          channels: channels,
         );
         _startCountdown();
         return true;
@@ -123,7 +131,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
     }
   }
 
-  /// Step 2: Verify 6-digit OTP
+  /// Step 2: Verify OTP
   Future<bool> verifyOtp() async {
     if (state.otp.length != 6) {
       state = state.copyWith(error: 'Ingrese el código de 6 dígitos');
@@ -134,7 +142,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
 
     try {
       final response = await _dio.post(
-        '${ApiConstants.baseUrl}/auth/forgot-password/verify-otp',
+        ApiConstants.forgotPasswordVerifyOtp,
         data: {
           'email': state.email,
           'otp': state.otp,
@@ -165,7 +173,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
     }
   }
 
-  /// Step 3: Reset password with token
+  /// Step 3: Reset password
   Future<bool> resetPassword() async {
     if (!state.isValidPassword) {
       state = state.copyWith(error: 'Mínimo 6 caracteres');
@@ -184,7 +192,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
 
     try {
       final response = await _dio.post(
-        '${ApiConstants.baseUrl}/auth/forgot-password/reset',
+        ApiConstants.forgotPasswordReset,
         data: {
           'email': state.email,
           'reset_token': state.resetToken,
@@ -196,8 +204,9 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
       if (response.data['success'] == true) {
         final data = response.data['data'];
 
-        // Store new auth token
-        await DioClient.setAuthToken(data['auth_token']);
+        if (data['auth_token'] != null) {
+          await DioClient.setAuthToken(data['auth_token']);
+        }
 
         state = state.copyWith(
           isLoading: false,
@@ -220,7 +229,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
     }
   }
 
-  /// Resend OTP with server cooldown check
+  /// Resend OTP - Dual Channel
   Future<bool> resendOtp() async {
     if (!state.canResendOtp) return false;
 
@@ -228,16 +237,18 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
 
     try {
       final response = await _dio.post(
-        '${ApiConstants.baseUrl}/auth/forgot-password/resend-otp',
+        ApiConstants.forgotPasswordResendOtp,
         data: {'email': state.email},
       );
 
       if (response.data['success'] == true) {
         final data = response.data['data'] ?? {};
+        final channels = List<String>.from(data['channels'] ?? []);
+
         state = state.copyWith(
           isLoading: false,
           countdown: data['countdown'] ?? 60,
-          channel: data['channel'],
+          channels: channels,
         );
         _startCountdown();
         return true;
@@ -274,7 +285,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
   void _startCountdown() {
     Future.doWhile(() async {
       await Future.delayed(const Duration(seconds: 1));
-      if (state.countdown > 0) {
+      if (state.countdown > 0 && mounted) {
         state = state.copyWith(countdown: state.countdown - 1);
         return true;
       }
