@@ -174,7 +174,7 @@ class AvailabilityToggle extends ConsumerWidget {
                   canToggle && isOnline
                       ? () => ref
                           .read(driverProvider.notifier)
-                          .setAvailability(DriverStatus.offline)
+                          .goOffline() // USE goOffline
                       : null,
                 ),
               ),
@@ -249,7 +249,8 @@ class AvailabilityToggle extends ConsumerWidget {
       return;
     }
 
-    ref.read(driverProvider.notifier).setAvailability(DriverStatus.online);
+    // CRITICAL FIX: Use goOnline() instead of setAvailability()
+    ref.read(driverProvider.notifier).goOnline();
   }
 
   Widget _buildStatusButton(

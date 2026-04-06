@@ -152,7 +152,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Update profile (name, phone, photo)
-  /// CRITICAL FIX: Use POST with _method=PUT for file uploads (Laravel limitation)
   Future<bool> updateProfile({
     String? fullName,
     String? phone,
@@ -164,28 +163,23 @@ class DriverNotifier extends StateNotifier<DriverState> {
       if (photo != null) {
         debugPrint('📸 Starting photo upload...');
         debugPrint('📸 File path: ${photo.path}');
-        debugPrint('📸 File name: ${photo.name}');
-        debugPrint('📸 File mime: ${photo.mimeType}');
 
         // CRITICAL FIX: Use POST with _method=PUT for Laravel file uploads
-        // Laravel doesn't support multipart/form-data with actual PUT requests
         final response = await ApiService.uploadFile(
           ApiConstants.driverUpdateProfile,
           filePath: photo.path,
-          fieldName: 'photo', // Must match Laravel's $request->hasFile('photo')
+          fieldName: 'photo',
           fields: {
             if (fullName != null) 'full_name': fullName,
             if (phone != null) 'phone': phone,
           },
-          method: 'post', // Use POST, not PUT! Laravel will read _method=PUT
+          method: 'post',
         );
 
         debugPrint('📸 Upload response: $response');
 
         if (response['success'] == true) {
           final data = response['data'];
-
-          // CRITICAL: Update photoUrl from response
           final newPhotoUrl = data['photoUrl'] as String?;
 
           state = state.copyWith(
@@ -193,7 +187,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
             profile: state.profile?.copyWith(
               fullName: data['fullName'] ?? state.profile?.fullName,
               phone: data['phone'] ?? state.profile?.phone,
-              photoUrl: newPhotoUrl, // This should be the full URL from Laravel
+              photoUrl: newPhotoUrl,
             ),
             pendingPhoto: null,
           );
@@ -208,7 +202,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
           return false;
         }
       } else {
-        // Text-only update - can use actual PUT
+        // Text-only update
         final Map<String, dynamic> data = {};
         if (fullName != null) data['full_name'] = fullName;
         if (phone != null) data['phone'] = phone;
@@ -260,10 +254,27 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Set availability status
+  /// CRITICAL FIX: Use correct status values for Laravel validation
   Future<bool> setAvailability(DriverStatus status) async {
     try {
-      final String statusStr =
-          status == DriverStatus.online ? 'online' : 'offline';
+      // CRITICAL FIX: Map to Laravel's expected values: offline, available, busy
+      final String statusStr;
+      switch (status) {
+        case DriverStatus.online:
+          statusStr = 'available'; // Laravel expects 'available', not 'online'
+          break;
+        case DriverStatus.offline:
+          statusStr = 'offline';
+          break;
+        case DriverStatus.blocked:
+          statusStr = 'offline'; // Blocked is offline
+          break;
+        case DriverStatus.onDelivery:
+          statusStr = 'busy'; // On delivery = busy
+          break;
+      }
+
+      debugPrint('Setting availability to: $statusStr');
 
       final response = await ApiService.post(
         ApiConstants.driverAvailability,
@@ -275,12 +286,17 @@ class DriverNotifier extends StateNotifier<DriverState> {
         final bool isOnline = data['isOnline'] ?? false;
         final String responseStatus = data['status'] ?? 'offline';
 
+        DriverStatus newStatus = DriverStatus.offline;
+        if (isOnline || responseStatus == 'available') {
+          newStatus = DriverStatus.online;
+        }
+
         state = state.copyWith(
           profile: state.profile?.copyWith(
             isOnline: isOnline,
             status: responseStatus,
           ),
-          status: isOnline ? DriverStatus.online : DriverStatus.offline,
+          status: newStatus,
         );
         return true;
       }
@@ -291,36 +307,48 @@ class DriverNotifier extends StateNotifier<DriverState> {
     }
   }
 
-  /// Go online
+  /// Go online using dedicated endpoint
   Future<bool> goOnline() async {
     try {
       final response = await ApiService.post(ApiConstants.driverOnline, {});
       if (response['success'] == true) {
+        final data = response['data'];
+
         state = state.copyWith(
-          profile: state.profile?.copyWith(isOnline: true, status: 'available'),
+          profile: state.profile?.copyWith(
+            isOnline: true,
+            status: data['status'] ?? 'available',
+          ),
           status: DriverStatus.online,
         );
         return true;
       }
       return false;
     } catch (e) {
+      debugPrint('goOnline error: $e');
       return false;
     }
   }
 
-  /// Go offline
+  /// Go offline using dedicated endpoint
   Future<bool> goOffline() async {
     try {
       final response = await ApiService.post(ApiConstants.driverOffline, {});
       if (response['success'] == true) {
+        final data = response['data'];
+
         state = state.copyWith(
-          profile: state.profile?.copyWith(isOnline: false, status: 'offline'),
+          profile: state.profile?.copyWith(
+            isOnline: false,
+            status: data['status'] ?? 'offline',
+          ),
           status: DriverStatus.offline,
         );
         return true;
       }
       return false;
     } catch (e) {
+      debugPrint('goOffline error: $e');
       return false;
     }
   }
@@ -338,6 +366,19 @@ class DriverNotifier extends StateNotifier<DriverState> {
       return response['success'] == true;
     } catch (e) {
       return false;
+    }
+  }
+
+  /// Get driver stats
+  Future<void> fetchStats() async {
+    try {
+      final response = await ApiService.get(ApiConstants.driverStats);
+      if (response['success'] == true) {
+        // Handle stats data if needed
+        debugPrint('Driver stats: ${response['data']}');
+      }
+    } catch (e) {
+      debugPrint('fetchStats error: $e');
     }
   }
 }
