@@ -24,7 +24,7 @@ class JobsScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: AppColors.brandBlue, // UPDATED
+          backgroundColor: AppColors.brandBlue,
           title: const Text('Jobs'),
           bottom: const TabBar(
             tabs: [
@@ -52,7 +52,8 @@ class JobsScreen extends ConsumerWidget {
     JobState jobState,
     DriverState driverState,
   ) {
-    if (driverState.status != AvailabilityStatus.online) {
+    // FIX: Use DriverStatus.online instead of AvailabilityStatus.online
+    if (driverState.status != DriverStatus.online) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -80,12 +81,11 @@ class JobsScreen extends ConsumerWidget {
             const SizedBox(height: 24),
             ElevatedButton(
               onPressed: () {
-                ref
-                    .read(driverProvider.notifier)
-                    .setAvailability(DriverStatus.online);
+                // FIX: Use goOnline() instead of setAvailability()
+                ref.read(driverProvider.notifier).goOnline();
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.brandBlue, // UPDATED
+                backgroundColor: AppColors.brandBlue,
                 foregroundColor: AppColors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 32,
@@ -180,11 +180,35 @@ class JobsScreen extends ConsumerWidget {
               'New jobs will appear here when available',
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
+            const SizedBox(height: 24),
+            // Go Offline button only shown when online but no jobs available
+            ElevatedButton.icon(
+              onPressed: () {
+                ref.read(driverProvider.notifier).goOffline();
+              },
+              icon: const Icon(Icons.power_settings_new),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 16,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              label: Text(
+                'Go Offline',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
         ),
       );
     }
 
+    // Jobs available - show list only (no offline button here)
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: jobState.availableOffers.length,

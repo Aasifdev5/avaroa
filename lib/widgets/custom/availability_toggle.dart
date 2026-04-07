@@ -172,9 +172,7 @@ class AvailabilityToggle extends ConsumerWidget {
                   !isOnline && !isBlockedState,
                   AppColors.dark,
                   canToggle && isOnline
-                      ? () => ref
-                          .read(driverProvider.notifier)
-                          .goOffline() // USE goOffline
+                      ? () => ref.read(driverProvider.notifier).goOffline()
                       : null,
                 ),
               ),
@@ -228,7 +226,7 @@ class AvailabilityToggle extends ConsumerWidget {
     }
   }
 
-  void _attemptGoOnline(BuildContext context, WidgetRef ref) {
+  void _attemptGoOnline(BuildContext context, WidgetRef ref) async {
     final wallet = ref.read(walletProvider).wallet;
 
     if (wallet == null || wallet.balance <= 0) {
@@ -249,8 +247,45 @@ class AvailabilityToggle extends ConsumerWidget {
       return;
     }
 
-    // CRITICAL FIX: Use goOnline() instead of setAvailability()
-    ref.read(driverProvider.notifier).goOnline();
+    // Show loading indicator
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: CircularProgressIndicator(),
+      ),
+    );
+
+    // Go online with automatic location capture
+    final success = await ref.read(driverProvider.notifier).goOnline();
+
+    // Hide loading
+    Navigator.of(context).pop();
+
+    if (success) {
+      // Start periodic location tracking
+      ref.read(driverProvider.notifier).startLocationTracking();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Conectado exitosamente',
+            style: GoogleFonts.inter(),
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Error al conectar. Intenta de nuevo.',
+            style: GoogleFonts.inter(),
+          ),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
   }
 
   Widget _buildStatusButton(

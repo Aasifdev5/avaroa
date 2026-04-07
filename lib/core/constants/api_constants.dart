@@ -1,6 +1,5 @@
 // lib/core/constants/api_constants.dart
 class ApiConstants {
-  // FIX: Removed trailing space
   static const String baseUrl = 'https://deliveryavaroa.info/api';
 
   // Auth
@@ -24,12 +23,16 @@ class ApiConstants {
 
   // Driver Profile
   static const String driverProfile = '/driver/profile';
-  static const String driverUpdateProfile = '/driver/profile'; // PUT
+  static const String driverUpdateProfile = '/driver/profile'; // PUT/POST
   static const String driverAvailability = '/driver/availability';
   static const String driverStats = '/driver/stats';
   static const String driverOnline = '/driver/online';
   static const String driverOffline = '/driver/offline';
-  static const String driverLocation = '/driver/location';
+
+  // Location - Separate endpoints for GET and POST
+  static const String driverUpdateLocation = '/driver/location'; // POST
+  static const String driverGetLocation = '/driver/location'; // GET
+
   static const String driverStatus = '/driver/status';
 
   // Documents

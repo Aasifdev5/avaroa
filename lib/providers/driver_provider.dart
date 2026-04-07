@@ -1,6 +1,7 @@
 // lib/providers/driver_provider.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import '../core/constants/api_constants.dart';
 import '../services/api_service.dart';
 import '../core/utils/file_picker_helper.dart';
@@ -62,8 +63,63 @@ class DriverProfile {
   }
 }
 
+/// Stats model matching Laravel backend response
+class DriverStats {
+  final double score;
+  final double acceptanceRate;
+  final int penalties;
+  final int totalTrips;
+  final double onlineHoursToday;
+  final double utilizationRate;
+
+  DriverStats({
+    this.score = 5.0,
+    this.acceptanceRate = 0.0,
+    this.penalties = 0,
+    this.totalTrips = 0,
+    this.onlineHoursToday = 0.0,
+    this.utilizationRate = 0.0,
+  });
+
+  factory DriverStats.fromJson(Map<String, dynamic> json) {
+    return DriverStats(
+      score: (json['score'] ?? 5.0).toDouble(),
+      acceptanceRate: (json['acceptanceRate'] ?? 0.0).toDouble(),
+      penalties: json['penalties'] ?? 0,
+      totalTrips: json['totalTrips'] ?? 0,
+      onlineHoursToday: (json['onlineHoursToday'] ?? 0.0).toDouble(),
+      utilizationRate: (json['utilizationRate'] ?? 0.0).toDouble(),
+    );
+  }
+}
+
+/// Location model matching Laravel backend response
+class DriverLocation {
+  final double latitude;
+  final double longitude;
+  final DateTime? lastUpdated;
+
+  DriverLocation({
+    required this.latitude,
+    required this.longitude,
+    this.lastUpdated,
+  });
+
+  factory DriverLocation.fromJson(Map<String, dynamic> json) {
+    return DriverLocation(
+      latitude: (json['latitude'] ?? 0.0).toDouble(),
+      longitude: (json['longitude'] ?? 0.0).toDouble(),
+      lastUpdated: json['lastUpdated'] != null
+          ? DateTime.tryParse(json['lastUpdated'])
+          : null,
+    );
+  }
+}
+
 class DriverState {
   final DriverProfile? profile;
+  final DriverStats? stats;
+  final DriverLocation? location;
   final bool isLoading;
   final bool isUpdating;
   final String? error;
@@ -72,6 +128,8 @@ class DriverState {
 
   DriverState({
     this.profile,
+    this.stats,
+    this.location,
     this.isLoading = false,
     this.isUpdating = false,
     this.error,
@@ -81,6 +139,8 @@ class DriverState {
 
   DriverState copyWith({
     DriverProfile? profile,
+    DriverStats? stats,
+    DriverLocation? location,
     bool? isLoading,
     bool? isUpdating,
     String? error,
@@ -89,6 +149,8 @@ class DriverState {
   }) {
     return DriverState(
       profile: profile ?? this.profile,
+      stats: stats ?? this.stats,
+      location: location ?? this.location,
       isLoading: isLoading ?? this.isLoading,
       isUpdating: isUpdating ?? this.isUpdating,
       error: error,
@@ -164,7 +226,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
         debugPrint('📸 Starting photo upload...');
         debugPrint('📸 File path: ${photo.path}');
 
-        // CRITICAL FIX: Use POST with _method=PUT for Laravel file uploads
         final response = await ApiService.uploadFile(
           ApiConstants.driverUpdateProfile,
           filePath: photo.path,
@@ -202,7 +263,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
           return false;
         }
       } else {
-        // Text-only update
         final Map<String, dynamic> data = {};
         if (fullName != null) data['full_name'] = fullName;
         if (phone != null) data['phone'] = phone;
@@ -254,23 +314,21 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Set availability status
-  /// CRITICAL FIX: Use correct status values for Laravel validation
   Future<bool> setAvailability(DriverStatus status) async {
     try {
-      // CRITICAL FIX: Map to Laravel's expected values: offline, available, busy
       final String statusStr;
       switch (status) {
         case DriverStatus.online:
-          statusStr = 'available'; // Laravel expects 'available', not 'online'
+          statusStr = 'available';
           break;
         case DriverStatus.offline:
           statusStr = 'offline';
           break;
         case DriverStatus.blocked:
-          statusStr = 'offline'; // Blocked is offline
+          statusStr = 'offline';
           break;
         case DriverStatus.onDelivery:
-          statusStr = 'busy'; // On delivery = busy
+          statusStr = 'busy';
           break;
       }
 
@@ -308,8 +366,24 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Go online using dedicated endpoint
+  /// Gets current GPS location, updates to server, then fetches stats
   Future<bool> goOnline() async {
     try {
+      // First get current GPS location
+      debugPrint('📍 Getting current location before going online...');
+      final position = await _getCurrentPosition();
+
+      if (position != null) {
+        // Update location to server first
+        debugPrint(
+            '📍 Updating location to server: ${position.latitude}, ${position.longitude}');
+        await updateLocation(position.latitude, position.longitude);
+      } else {
+        debugPrint(
+            '⚠️ Could not get current location, proceeding without location update');
+      }
+
+      // Then go online
       final response = await ApiService.post(ApiConstants.driverOnline, {});
       if (response['success'] == true) {
         final data = response['data'];
@@ -321,6 +395,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
           ),
           status: DriverStatus.online,
         );
+
+        // Fetch stats and location from server
+        await _fetchStatsAndLocation();
+
         return true;
       }
       return false;
@@ -331,6 +409,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Go offline using dedicated endpoint
+  /// Also fetches stats and location after going offline
   Future<bool> goOffline() async {
     try {
       final response = await ApiService.post(ApiConstants.driverOffline, {});
@@ -344,6 +423,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
           ),
           status: DriverStatus.offline,
         );
+
+        // Fetch stats and location after going offline
+        await _fetchStatsAndLocation();
+
         return true;
       }
       return false;
@@ -353,33 +436,166 @@ class DriverNotifier extends StateNotifier<DriverState> {
     }
   }
 
-  /// Update location
+  /// Private method to get current GPS position
+  Future<Position?> _getCurrentPosition() async {
+    try {
+      // Check if location services are enabled
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        debugPrint('❌ Location services are disabled');
+        return null;
+      }
+
+      // Check permission
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          debugPrint('❌ Location permissions denied');
+          return null;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        debugPrint('❌ Location permissions permanently denied');
+        return null;
+      }
+
+      // Get current position with high accuracy
+      final Position position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      debugPrint(
+          '✅ Got GPS position: ${position.latitude}, ${position.longitude}');
+      return position;
+    } catch (e) {
+      debugPrint('❌ Error getting position: $e');
+      return null;
+    }
+  }
+
+  /// Private method to fetch both stats and location
+  Future<void> _fetchStatsAndLocation() async {
+    await Future.wait([
+      fetchStats(),
+      fetchLocation(),
+    ]);
+  }
+
+  /// Update location manually (POST to backend)
   Future<bool> updateLocation(double latitude, double longitude) async {
     try {
       final response = await ApiService.post(
-        ApiConstants.driverLocation,
+        ApiConstants.driverUpdateLocation,
         {
           'latitude': latitude,
           'longitude': longitude,
         },
       );
-      return response['success'] == true;
+
+      if (response['success'] == true) {
+        // Update local state with new location
+        state = state.copyWith(
+          location: DriverLocation(
+            latitude: latitude,
+            longitude: longitude,
+            lastUpdated: DateTime.now(),
+          ),
+        );
+        debugPrint('✅ Location updated on server');
+        return true;
+      }
+      return false;
     } catch (e) {
+      debugPrint('❌ updateLocation error: $e');
       return false;
     }
   }
 
-  /// Get driver stats
+  /// Get current location from GPS and update to server
+  Future<bool> updateCurrentLocation() async {
+    final position = await _getCurrentPosition();
+    if (position != null) {
+      return await updateLocation(position.latitude, position.longitude);
+    }
+    return false;
+  }
+
+  /// Get driver stats (GET endpoint)
   Future<void> fetchStats() async {
     try {
       final response = await ApiService.get(ApiConstants.driverStats);
       if (response['success'] == true) {
-        // Handle stats data if needed
-        debugPrint('Driver stats: ${response['data']}');
+        final statsData = response['data'];
+        state = state.copyWith(
+          stats: DriverStats.fromJson(statsData),
+        );
+        debugPrint('📊 Driver stats fetched: $statsData');
       }
     } catch (e) {
-      debugPrint('fetchStats error: $e');
+      debugPrint('❌ fetchStats error: $e');
     }
+  }
+
+  /// Get driver location (GET endpoint)
+  Future<void> fetchLocation() async {
+    try {
+      final response = await ApiService.get(ApiConstants.driverGetLocation);
+      if (response['success'] == true) {
+        final locationData = response['data'];
+        state = state.copyWith(
+          location: DriverLocation.fromJson(locationData),
+        );
+        debugPrint('📍 Driver location fetched from server: $locationData');
+      }
+    } catch (e) {
+      debugPrint('❌ fetchLocation error: $e');
+    }
+  }
+
+  /// Get current driver status
+  Future<void> fetchStatus() async {
+    try {
+      final response = await ApiService.get(ApiConstants.driverStatus);
+      if (response['success'] == true) {
+        final data = response['data'];
+        final bool isOnline = data['isOnline'] ?? false;
+        final String statusStr = data['status'] ?? 'offline';
+
+        DriverStatus driverStatus = DriverStatus.offline;
+        if (isOnline || statusStr == 'available') {
+          driverStatus = DriverStatus.online;
+        }
+
+        state = state.copyWith(
+          profile: state.profile?.copyWith(
+            isOnline: isOnline,
+            status: statusStr,
+          ),
+          status: driverStatus,
+        );
+        debugPrint('📍 Driver status fetched: $data');
+      }
+    } catch (e) {
+      debugPrint('❌ fetchStatus error: $e');
+    }
+  }
+
+  /// Start location tracking when driver is online
+  /// Call this when going online to track location periodically
+  void startLocationTracking() {
+    // Update location every 30 seconds when online
+    Future.delayed(const Duration(seconds: 30), () async {
+      if (state.status == DriverStatus.online) {
+        debugPrint('📍 Auto-updating location (30s interval)');
+        await updateCurrentLocation();
+        // Continue tracking if still online
+        if (state.status == DriverStatus.online) {
+          startLocationTracking();
+        }
+      }
+    });
   }
 }
 
