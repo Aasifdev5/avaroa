@@ -74,8 +74,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => PodScreen(
-          tripId: int.parse(job.id)), // FIX: Added required tripId parameter
+      builder: (context) => PodScreen(tripId: int.parse(job.id)),
     );
   }
 
@@ -105,10 +104,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      AppColors.brandBlue,
-                      AppColors.brandDarkBlue
-                    ], // UPDATED
+                    colors: [AppColors.brandBlue, AppColors.brandDarkBlue],
                   ),
                 ),
                 child: Center(
@@ -149,7 +145,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                     'Pickup Location',
                     job.pickupAddress,
                     Icons.location_on,
-                    AppColors.brandBlue, // UPDATED
+                    AppColors.brandBlue,
                     () => _openNavigation(job.pickupAddress),
                   ),
                   const SizedBox(height: 16),
@@ -181,7 +177,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: AppColors.brandBlue.withOpacity(0.1), // UPDATED
+            color: AppColors.brandBlue.withOpacity(0.1),
             blurRadius: 20,
             offset: const Offset(0, 5),
           ),
@@ -198,7 +194,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                   margin: const EdgeInsets.symmetric(horizontal: 2),
                   decoration: BoxDecoration(
                     color: index <= _currentStep
-                        ? AppColors.brandBlue // UPDATED
+                        ? AppColors.brandBlue
                         : AppColors.light,
                     borderRadius: BorderRadius.circular(2),
                   ),
@@ -212,12 +208,12 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.brandBlue.withOpacity(0.1), // UPDATED
+                  color: AppColors.brandBlue.withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   _steps[_currentStep]['icon'],
-                  color: AppColors.brandBlue, // UPDATED
+                  color: AppColors.brandBlue,
                   size: 32,
                 ),
               ),
@@ -270,12 +266,11 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor:
-                    AppColors.brandBlue.withOpacity(0.1), // UPDATED
+                backgroundColor: AppColors.brandBlue.withOpacity(0.1),
                 child: Text(
                   job.customerName[0],
                   style: GoogleFonts.inter(
-                    color: AppColors.brandBlue, // UPDATED
+                    color: AppColors.brandBlue,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -305,7 +300,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                   const SizedBox(width: 8),
                   _buildActionButton(
                     Icons.message,
-                    AppColors.brandBlue, // UPDATED
+                    AppColors.brandBlue,
                     () {},
                   ),
                 ],
@@ -405,20 +400,22 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
+              // FIXED: Correct parameter order - icon, value, label
               _buildDetailItem(
-                'Weight',
-                '${job.weight?.toStringAsFixed(1) ?? '--'} kg',
                 Icons.scale,
+                '${job.weight?.toStringAsFixed(1) ?? '--'} kg',
+                'Weight',
               ),
               _buildDetailItem(
-                'Vehicle',
-                job.vehicleType.name,
                 Icons.local_shipping,
+                job.vehicleType.name,
+                'Vehicle',
               ),
+              // FIXED: Handle nullable fareTotal properly
               _buildDetailItem(
-                'Est. Fare',
-                '${job.fareTotal > 0 ? job.fareTotal : '--'} ${AppConfig.currency}',
                 Icons.attach_money,
+                '${(job.fareTotal ?? 0) > 0 ? job.fareTotal!.toStringAsFixed(2) : '--'} ${AppConfig.currency}',
+                'Est. Fare',
               ),
             ],
           ),
@@ -434,7 +431,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                 children: [
                   Icon(
                     Icons.inventory_2_outlined,
-                    color: AppColors.brandBlue, // UPDATED
+                    color: AppColors.brandBlue,
                     size: 20,
                   ),
                   const SizedBox(width: 12),
@@ -456,10 +453,11 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  Widget _buildDetailItem(String label, String value, IconData icon) {
+  // FIXED: Correct parameter order - IconData icon, String value, String label
+  Widget _buildDetailItem(IconData icon, String value, String label) {
     return Column(
       children: [
-        Icon(icon, color: AppColors.brandBlue), // UPDATED
+        Icon(icon, color: AppColors.brandBlue),
         const SizedBox(height: 8),
         Text(
           value,
@@ -494,7 +492,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             CustomButton(
               text: _steps[_currentStep]['action'],
               onPressed: _nextStep,
-              color: AppColors.brandBlue, // UPDATED
+              color: AppColors.brandBlue,
             ),
             const SizedBox(height: 12),
             CustomButton(
@@ -517,7 +515,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                         child: Text(
                           'No, Keep Job',
                           style: GoogleFonts.inter(
-                            color: AppColors.brandBlue, // UPDATED
+                            color: AppColors.brandBlue,
                           ),
                         ),
                       ),
@@ -567,7 +565,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             ),
             const SizedBox(height: 20),
             ListTile(
-              leading: Icon(Icons.map, color: AppColors.brandBlue), // UPDATED
+              leading: Icon(Icons.map, color: AppColors.brandBlue),
               title: Text('Google Maps', style: GoogleFonts.inter()),
               onTap: () => Navigator.pop(context),
             ),

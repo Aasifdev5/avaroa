@@ -86,8 +86,9 @@ class JobRequestCard extends ConsumerWidget {
                     color: AppColors.white.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(20),
                   ),
+                  // FIXED: Use formattedEstimatedFare getter
                   child: Text(
-                    '${offer.estimatedFare} ${AppConfig.currency}',
+                    '${offer.formattedEstimatedFare} ${AppConfig.currency}',
                     style: GoogleFonts.inter(
                       color: AppColors.white,
                       fontWeight: FontWeight.bold,

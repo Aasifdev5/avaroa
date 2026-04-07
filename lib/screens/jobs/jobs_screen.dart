@@ -370,7 +370,7 @@ class JobsScreen extends ConsumerWidget {
                     ),
                   ),
                   Text(
-                    '${job.fareTotal} ${AppConfig.currency}',
+                    '${job.formattedFare} ${AppConfig.currency}', // FIXED: Use formattedFare
                     style: GoogleFonts.inter(
                       fontWeight: FontWeight.w600,
                       color: AppColors.success,
@@ -379,10 +379,11 @@ class JobsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              if (job.commission > 0) ...[
+              // FIXED: Use commissionAmount getter and check if > 0
+              if (job.commissionAmount > 0) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '-${job.commission} ${AppConfig.currency} comisión',
+                  '-${job.commissionAmount.toStringAsFixed(2)} ${AppConfig.currency} comisión', // FIXED
                   style: GoogleFonts.inter(
                     color: AppColors.surface,
                     fontSize: 11,
