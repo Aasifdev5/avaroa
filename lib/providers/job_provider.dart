@@ -48,32 +48,55 @@ class JobNotifier extends StateNotifier<JobState> {
 
   // Fetch available deliveries from API
   Future<void> fetchAvailableJobs() async {
+    debugPrint('🚀 fetchAvailableJobs() STARTED');
     state = state.copyWith(isLoading: true, clearError: true);
+
     try {
-      final response = await ApiService.get(ApiConstants.deliveriesAvailable);
+      final url = ApiConstants.deliveriesAvailable;
+      debugPrint('📡 API URL: $url');
+
+      final response = await ApiService.get(url);
+      debugPrint('📥 RAW RESPONSE: $response');
 
       if (response['success'] != true) {
+        debugPrint('❌ API returned success=false: ${response['message']}');
         throw Exception(response['message'] ?? 'Failed to fetch jobs');
       }
 
       final List<dynamic> deliveries = response['deliveries'] ?? [];
+      debugPrint('📦 Deliveries count: ${deliveries.length}');
+
+      if (deliveries.isEmpty) {
+        debugPrint('⚠️ No deliveries in response');
+      }
 
       final offers = deliveries.map((d) {
-        // Parse expires_at safely
-        DateTime expiresAt;
-        try {
-          expiresAt = DateTime.parse(d['expires_at']);
-        } catch (e) {
-          expiresAt = DateTime.now().add(const Duration(seconds: 30));
-        }
+        debugPrint('📝 Processing delivery: $d');
 
         // Parse created_at safely
         DateTime createdAt;
         try {
           createdAt = DateTime.parse(d['created_at']);
         } catch (e) {
+          debugPrint('⚠️ Error parsing created_at: $e, using NOW()');
           createdAt = DateTime.now();
         }
+
+        // Parse expires_at safely - enforce 1 hour minimum from created_at
+        DateTime expiresAt;
+        try {
+          expiresAt = DateTime.parse(d['expires_at']);
+          final oneHourFromCreated = createdAt.add(const Duration(hours: 1));
+          if (expiresAt.isBefore(oneHourFromCreated)) {
+            debugPrint('⚠️ Expires_at too short, extending to 1 hour');
+            expiresAt = oneHourFromCreated;
+          }
+        } catch (e) {
+          debugPrint('⚠️ Error parsing expires_at: $e, using +1 hour');
+          expiresAt = createdAt.add(const Duration(hours: 1));
+        }
+
+        debugPrint('⏰ createdAt: $createdAt, expiresAt: $expiresAt');
 
         return JobOffer(
           id: d['id']?.toString() ?? '',
@@ -96,9 +119,11 @@ class JobNotifier extends StateNotifier<JobState> {
         );
       }).toList();
 
+      debugPrint('✅ Final offers count: ${offers.length}');
       state = state.copyWith(availableOffers: offers, isLoading: false);
+      debugPrint('🎉 fetchAvailableJobs() COMPLETED');
     } catch (e, stackTrace) {
-      debugPrint('Error fetching jobs: $e');
+      debugPrint('💥 ERROR in fetchAvailableJobs: $e');
       debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
     }

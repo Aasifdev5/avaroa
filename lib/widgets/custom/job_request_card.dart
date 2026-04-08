@@ -1,4 +1,5 @@
 // lib/widgets/custom/job_request_card.dart
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -10,21 +11,73 @@ import '../../providers/job_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../screens/jobs/active_job_screen.dart';
 
-class JobRequestCard extends ConsumerWidget {
+class JobRequestCard extends ConsumerStatefulWidget {
   final JobOffer offer;
 
   const JobRequestCard({super.key, required this.offer});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final timeLeft = offer.expiresAt.difference(DateTime.now()).inSeconds;
-    final isExpired = timeLeft <= 0;
+  ConsumerState<JobRequestCard> createState() => _JobRequestCardState();
+}
 
-    final walletNotifier = ref.read(walletProvider.notifier);
-    final canAccept = walletNotifier.canAcceptJob(offer.estimatedDuration);
-    final estimatedCommission = walletNotifier.getEstimatedCommission(
-      offer.estimatedDuration,
-    );
+class _JobRequestCardState extends ConsumerState<JobRequestCard> {
+  late Timer _timer;
+  int timeLeftSeconds = 0;
+  bool isExpired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculateTimeLeft();
+    // Update every second for real-time countdown
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        setState(() {
+          _calculateTimeLeft();
+        });
+      }
+    });
+  }
+
+  void _calculateTimeLeft() {
+    final now = DateTime.now();
+    final difference = widget.offer.expiresAt.difference(now);
+    timeLeftSeconds = difference.inSeconds;
+    isExpired = timeLeftSeconds <= 0;
+
+    // Stop timer when expired to save resources
+    if (isExpired && _timer.isActive) {
+      _timer.cancel();
+    }
+  }
+
+  String _formatDuration(int seconds) {
+    if (seconds <= 0) return 'Expirado';
+
+    final hours = seconds ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    final secs = seconds % 60;
+
+    if (hours > 0) {
+      return 'Expira en ${hours}h ${minutes}m ${secs}s';
+    } else if (minutes > 0) {
+      return 'Expira en ${minutes}m ${secs}s';
+    } else {
+      return 'Expira en ${secs}s';
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // COMMENTED OUT: Wallet balance check for testing
+    final canAccept = true;
+    final estimatedCommission = 0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -33,7 +86,7 @@ class JobRequestCard extends ConsumerWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: AppColors.brandBlue.withOpacity(0.1), // UPDATED
+            color: AppColors.brandBlue.withOpacity(0.1),
             blurRadius: 20,
             offset: const Offset(0, 5),
           ),
@@ -47,7 +100,7 @@ class JobRequestCard extends ConsumerWidget {
               gradient: LinearGradient(
                 colors: isExpired
                     ? [AppColors.surface, AppColors.surface.withOpacity(0.8)]
-                    : [AppColors.brandBlue, AppColors.brandDarkBlue], // UPDATED
+                    : [AppColors.brandBlue, AppColors.brandDarkBlue],
               ),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(20),
@@ -60,19 +113,27 @@ class JobRequestCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isExpired ? 'Expired' : 'New Job Request',
+                      isExpired ? 'Expirado' : 'Nueva Solicitud de Envío',
                       style: GoogleFonts.inter(
                         color: AppColors.white,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
-                      isExpired
-                          ? 'No longer available'
-                          : 'Expires in ${timeLeft}s',
-                      style: GoogleFonts.inter(
-                        color: AppColors.white.withOpacity(0.8),
-                        fontSize: 12,
+                    const SizedBox(height: 4),
+                    // REAL-TIME COUNTDOWN
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      child: Text(
+                        isExpired
+                            ? 'Ya no disponible'
+                            : _formatDuration(timeLeftSeconds),
+                        key: ValueKey(
+                            timeLeftSeconds), // Forces animation on change
+                        style: GoogleFonts.inter(
+                          color: AppColors.white.withOpacity(0.9),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -86,9 +147,8 @@ class JobRequestCard extends ConsumerWidget {
                     color: AppColors.white.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  // FIXED: Use formattedEstimatedFare getter
                   child: Text(
-                    '${offer.formattedEstimatedFare} ${AppConfig.currency}',
+                    '${widget.offer.formattedEstimatedFare ?? '0.00'} ${AppConfig.currency}',
                     style: GoogleFonts.inter(
                       color: AppColors.white,
                       fontWeight: FontWeight.bold,
@@ -104,15 +164,15 @@ class JobRequestCard extends ConsumerWidget {
               children: [
                 _buildLocationRow(
                   Icons.location_on,
-                  'Pickup',
-                  offer.pickupAddress,
-                  AppColors.brandBlue, // UPDATED
+                  'Recogida',
+                  widget.offer.pickupAddress,
+                  AppColors.brandBlue,
                 ),
                 const SizedBox(height: 12),
                 _buildLocationRow(
                   Icons.flag,
-                  'Delivery',
-                  offer.deliveryAddress,
+                  'Entrega',
+                  widget.offer.deliveryAddress,
                   AppColors.success,
                 ),
                 const Divider(height: 32),
@@ -121,46 +181,21 @@ class JobRequestCard extends ConsumerWidget {
                   children: [
                     _buildInfoItem(
                       Icons.local_shipping,
-                      offer.vehicleType.name,
-                      'Vehicle',
+                      widget.offer.vehicleType.name,
+                      'Vehículo',
                     ),
                     _buildInfoItem(
                       Icons.scale,
-                      '${offer.weight?.toStringAsFixed(1) ?? '--'}kg',
-                      'Weight',
+                      '${widget.offer.weight?.toStringAsFixed(1) ?? '--'}kg',
+                      'Peso',
                     ),
                     _buildInfoItem(
                       Icons.access_time,
-                      '${offer.estimatedDuration} min',
-                      'Est. Time',
+                      '${widget.offer.estimatedDuration} min',
+                      'Tiempo Est.',
                     ),
                   ],
                 ),
-                if (!canAccept && !isExpired) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.danger.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.warning, color: AppColors.danger, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Necesitas ${estimatedCommission} ${AppConfig.currency} de comisión',
-                            style: GoogleFonts.inter(
-                              color: AppColors.danger,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 20),
                 Row(
                   children: [
@@ -169,8 +204,9 @@ class JobRequestCard extends ConsumerWidget {
                         onPressed: isExpired
                             ? null
                             : () {
-                                ref.read(jobProvider.notifier).rejectJob(offer
-                                    .id); // FIX: Changed from offer to offer.id
+                                ref
+                                    .read(jobProvider.notifier)
+                                    .rejectJob(widget.offer.id);
                               },
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -180,7 +216,7 @@ class JobRequestCard extends ConsumerWidget {
                           ),
                         ),
                         child: Text(
-                          'Decline',
+                          'Rechazar',
                           style: GoogleFonts.inter(
                             color: isExpired
                                 ? AppColors.surface
@@ -196,8 +232,9 @@ class JobRequestCard extends ConsumerWidget {
                         onPressed: (isExpired || !canAccept)
                             ? null
                             : () {
-                                ref.read(jobProvider.notifier).acceptJob(offer
-                                    .id); // FIX: Changed from offer to offer.id
+                                ref
+                                    .read(jobProvider.notifier)
+                                    .acceptJob(widget.offer.id);
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
@@ -207,7 +244,7 @@ class JobRequestCard extends ConsumerWidget {
                                 );
                               },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.brandBlue, // UPDATED
+                          backgroundColor: AppColors.brandBlue,
                           foregroundColor: AppColors.white,
                           disabledBackgroundColor: AppColors.light,
                           disabledForegroundColor: AppColors.surface,
@@ -217,7 +254,7 @@ class JobRequestCard extends ConsumerWidget {
                           ),
                         ),
                         child: Text(
-                          canAccept ? 'Accept' : 'Insufficient Balance',
+                          'Aceptar',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -277,7 +314,7 @@ class JobRequestCard extends ConsumerWidget {
   Widget _buildInfoItem(IconData icon, String value, String label) {
     return Column(
       children: [
-        Icon(icon, color: AppColors.brandBlue, size: 20), // UPDATED
+        Icon(icon, color: AppColors.brandBlue, size: 20),
         const SizedBox(height: 4),
         Text(
           value,

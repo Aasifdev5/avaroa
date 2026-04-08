@@ -52,8 +52,16 @@ class JobsScreen extends ConsumerWidget {
     JobState jobState,
     DriverState driverState,
   ) {
+    // DEBUG PRINTS
+    debugPrint('🔍 _buildAvailableJobs called');
+    debugPrint('   driverState.status: ${driverState.status}');
+    debugPrint(
+        '   isOnline check: ${driverState.status == DriverStatus.online}');
+
     // FIX: Use DriverStatus.online instead of AvailabilityStatus.online
     if (driverState.status != DriverStatus.online) {
+      debugPrint(
+          '   ❌ Showing "Go Online" screen - status is ${driverState.status}');
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -105,7 +113,27 @@ class JobsScreen extends ConsumerWidget {
       );
     }
 
+    debugPrint('   ✅ Driver is online');
+
+    // DEBUG: Check wallet state
+    final walletState = ref.read(walletProvider);
+    debugPrint('💰 Wallet state: ${walletState.wallet}');
+    debugPrint('💰 Wallet balance: ${walletState.wallet?.balance}');
+    debugPrint('💰 Wallet isBlocked: ${walletState.wallet?.isBlocked}');
+
     final walletNotifier = ref.read(walletProvider.notifier);
+
+    // DEBUG: Check canAccept for each offer
+    for (final offer in jobState.availableOffers) {
+      final canAccept = walletNotifier.canAcceptJob(offer.estimatedDuration);
+      final commission =
+          walletNotifier.getEstimatedCommission(offer.estimatedDuration);
+      debugPrint(
+          '📝 Job ${offer.id}: duration=${offer.estimatedDuration}, canAccept=$canAccept, commission=$commission');
+    }
+
+    // COMMENTED OUT: Wallet balance check - allowing all jobs for testing
+    /*
     final canAcceptAny = jobState.availableOffers.any(
       (offer) => walletNotifier.canAcceptJob(offer.estimatedDuration),
     );
@@ -155,8 +183,18 @@ class JobsScreen extends ConsumerWidget {
         ),
       );
     }
+    */
+    debugPrint('💰 Wallet check SKIPPED (commented out for testing)');
 
     if (jobState.availableOffers.isEmpty) {
+      debugPrint(
+          '   📭 jobState.availableOffers is EMPTY - calling fetchAvailableJobs()');
+
+      // Trigger fetch when empty
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(jobProvider.notifier).fetchAvailableJobs();
+      });
+
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -177,16 +215,15 @@ class JobsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'New jobs will appear here when available',
+              'Fetching jobs from server...',
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
             const SizedBox(height: 24),
-            // Go Offline button only shown when online but no jobs available
             ElevatedButton.icon(
               onPressed: () {
-                ref.read(driverProvider.notifier).goOffline();
+                ref.read(jobProvider.notifier).fetchAvailableJobs();
               },
-              icon: const Icon(Icons.power_settings_new),
+              icon: const Icon(Icons.refresh),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.surface,
                 foregroundColor: AppColors.white,
@@ -199,7 +236,7 @@ class JobsScreen extends ConsumerWidget {
                 ),
               ),
               label: Text(
-                'Go Offline',
+                'Refresh',
                 style: GoogleFonts.inter(fontWeight: FontWeight.w600),
               ),
             ),
@@ -208,6 +245,7 @@ class JobsScreen extends ConsumerWidget {
       );
     }
 
+    debugPrint('   🎉 Showing ${jobState.availableOffers.length} jobs!');
     // Jobs available - show list only (no offline button here)
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -370,7 +408,7 @@ class JobsScreen extends ConsumerWidget {
                     ),
                   ),
                   Text(
-                    '${job.formattedFare} ${AppConfig.currency}', // FIXED: Use formattedFare
+                    '${job.formattedFare} ${AppConfig.currency}',
                     style: GoogleFonts.inter(
                       fontWeight: FontWeight.w600,
                       color: AppColors.success,
@@ -379,11 +417,10 @@ class JobsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              // FIXED: Use commissionAmount getter and check if > 0
               if (job.commissionAmount > 0) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '-${job.commissionAmount.toStringAsFixed(2)} ${AppConfig.currency} comisión', // FIXED
+                  '-${job.commissionAmount.toStringAsFixed(2)} ${AppConfig.currency} comisión',
                   style: GoogleFonts.inter(
                     color: AppColors.surface,
                     fontSize: 11,
