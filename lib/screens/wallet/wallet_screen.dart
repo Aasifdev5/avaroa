@@ -1,4 +1,4 @@
-// lib/screens/wallet/wallet_screen.dart
+// lib/screens/wallet/wallet_screen.dart (Complete Updated Version)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -6,10 +6,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_config.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/enums/app_enums.dart';
 import '../../data/models/wallet_model.dart';
 import '../../providers/wallet_provider.dart';
+import '../../screens/wallet/transaction_history_screen.dart';
 
 class WalletScreen extends ConsumerStatefulWidget {
   const WalletScreen({super.key});
@@ -19,14 +20,47 @@ class WalletScreen extends ConsumerStatefulWidget {
 }
 
 class _WalletScreenState extends ConsumerState<WalletScreen> {
+  bool _isRefreshing = false;
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
-    // Fetch wallet data when screen opens
-    Future.microtask(() {
-      ref.read(walletProvider.notifier).fetchWallet();
-      ref.read(walletProvider.notifier).fetchTransactions();
+    // Use post frame callback to ensure widget is mounted
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadData();
     });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    if (!mounted) return;
+
+    try {
+      final notifier = ref.read(walletProvider.notifier);
+      await notifier.fetchWallet();
+      // Also fetch paginated transactions if needed
+      await notifier.fetchTransactions();
+    } catch (e) {
+      debugPrint('Error loading wallet: $e');
+    }
+  }
+
+  Future<void> _onRefresh() async {
+    setState(() => _isRefreshing = true);
+    try {
+      await ref.read(walletProvider.notifier).fetchWallet();
+      await ref.read(walletProvider.notifier).fetchTransactions();
+    } catch (e) {
+      debugPrint('Error refreshing: $e');
+    } finally {
+      setState(() => _isRefreshing = false);
+    }
   }
 
   @override
@@ -36,22 +70,97 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.light,
-      body: CustomScrollView(
-        slivers: [
-          if (wallet == null)
-            const SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else ...[
-            SliverToBoxAdapter(child: _buildBalanceHeader(wallet)),
-            SliverToBoxAdapter(child: _buildStatusCard(wallet)),
-            SliverToBoxAdapter(child: _buildQuickActions(context, wallet)),
-            SliverToBoxAdapter(
-              child: _buildTransactionsList(
-                walletState.transactions.cast<WalletTransaction>(),
+      body: RefreshIndicator(
+        onRefresh: _onRefresh,
+        color: AppColors.primary,
+        backgroundColor: AppColors.white,
+        child: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            if (walletState.isLoading && wallet == null)
+              const SliverFillRemaining(
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primary,
+                  ),
+                ),
+              )
+            else if (walletState.error != null && wallet == null)
+              SliverFillRemaining(
+                child: _buildErrorState(walletState.error!),
+              )
+            else if (wallet == null)
+              const SliverFillRemaining(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 64,
+                        color: AppColors.surface,
+                      ),
+                      SizedBox(height: 16),
+                      Text(
+                        'No wallet data',
+                        style: TextStyle(color: AppColors.surface),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              SliverToBoxAdapter(child: _buildBalanceHeader(wallet)),
+              SliverToBoxAdapter(child: _buildStatusCard(wallet)),
+              SliverToBoxAdapter(child: _buildQuickActions(context, wallet)),
+              SliverToBoxAdapter(
+                child: _buildTransactionsList(
+                  walletState.transactions,
+                ),
               ),
-            ),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(String error) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.error_outline, size: 64, color: AppColors.danger),
+          const SizedBox(height: 16),
+          Text(
+            'Error al cargar',
+            style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppColors.dark,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              error,
+              style: GoogleFonts.inter(color: AppColors.surface),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: _onRefresh,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Reintentar'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            ),
+          ),
         ],
       ),
     );
@@ -119,7 +228,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '${wallet.balance} ${AppConfig.currency}',
+            '${wallet.balance} Bs',
             style: GoogleFonts.inter(
               color: AppColors.white,
               fontSize: 56,
@@ -371,7 +480,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               ),
               if (transactions.length > 20)
                 TextButton(
-                  onPressed: () {},
+                  onPressed: () => _showFullHistory(context),
                   child: Text(
                     'Ver todas',
                     style: GoogleFonts.inter(
@@ -434,19 +543,24 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     switch (txn.type) {
       case TransactionType.topup:
         title = 'Recarga Aprobada';
-        subtitle = 'Aprobado por admin';
+        subtitle = txn.referenceId != null
+            ? 'Ref: ${txn.referenceId}'
+            : 'Aprobado por admin';
         break;
       case TransactionType.commissionDebit:
-        title = 'Comisión Viaje #${txn.referenceId?.substring(5) ?? ''}';
-        subtitle = 'Comisión 13%';
+        title = 'Comisión Viaje';
+        subtitle = txn.referenceId != null
+            ? 'Viaje #${_formatReferenceId(txn.referenceId!)}'
+            : 'Comisión 13%';
         break;
       case TransactionType.adjustment:
         title = 'Ajuste Manual';
-        subtitle = 'Ajuste por admin';
+        subtitle =
+            txn.createdByAdminId != null ? 'Por admin' : 'Ajuste de saldo';
         break;
       default:
         title = 'Transacción';
-        subtitle = '';
+        subtitle = txn.type.name;
     }
 
     return Container(
@@ -500,7 +614,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '${isCredit ? '+' : '-'}${txn.amount} ${AppConfig.currency}',
+                '${isCredit ? '+' : '-'}${txn.amount} Bs',
                 style: GoogleFonts.inter(
                   color: color,
                   fontWeight: FontWeight.bold,
@@ -515,7 +629,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  txn.type.name.toUpperCase(),
+                  _getTransactionTypeText(txn.type),
                   style: GoogleFonts.inter(
                     fontSize: 9,
                     color: AppColors.surface,
@@ -530,13 +644,37 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     );
   }
 
+  String _formatReferenceId(String referenceId) {
+    if (referenceId.length > 8) {
+      return '${referenceId.substring(0, 4)}...${referenceId.substring(referenceId.length - 4)}';
+    }
+    return referenceId;
+  }
+
+  String _getTransactionTypeText(TransactionType type) {
+    switch (type) {
+      case TransactionType.topup:
+        return 'RECARGA';
+      case TransactionType.commissionDebit:
+        return 'COMISIÓN';
+      case TransactionType.adjustment:
+        return 'AJUSTE';
+      default:
+        return type.name.toUpperCase();
+    }
+  }
+
   void _showRechargeDialog(BuildContext context) {
     final amounts = [50, 100, 200, 500];
+    final walletState = ref.read(walletProvider);
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) => Container(
         padding: const EdgeInsets.all(24),
         decoration: const BoxDecoration(
@@ -559,12 +697,19 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              Text(
-                'Recargar Saldo',
-                style: GoogleFonts.inter(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                children: [
+                  Icon(Icons.account_balance_wallet, color: AppColors.primary),
+                  const SizedBox(width: 12),
+                  Text(
+                    'Recargar Saldo',
+                    style: GoogleFonts.inter(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.dark,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(
@@ -572,11 +717,20 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 style: GoogleFonts.inter(color: AppColors.surface),
               ),
               const SizedBox(height: 24),
+              Text(
+                'Montos sugeridos:',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.dark,
+                ),
+              ),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 12,
                 runSpacing: 12,
-                children:
-                    amounts.map((amount) => _buildAmountChip(amount)).toList(),
+                children: amounts
+                    .map((amount) => _buildAmountChip(amount, context))
+                    .toList(),
               ),
               const SizedBox(height: 24),
               Container(
@@ -591,9 +745,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'El admin validará tu pago y aprobará la recarga',
+                        'El admin validará tu pago y aprobará la recarga. Recibirás una notificación cuando se complete.',
                         style: GoogleFonts.inter(
-                          color: AppColors.accent,
+                          color: AppColors.accent.withOpacity(0.8),
                           fontSize: 13,
                         ),
                       ),
@@ -602,19 +756,31 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _openWhatsApp(context),
-                  icon: const Icon(Icons.chat),
-                  label: const Text('Abrir WhatsApp Soporte'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    side: const BorderSide(color: AppColors.success),
-                    foregroundColor: AppColors.success,
+              if (walletState.isLoading)
+                const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primary,
+                  ),
+                )
+              else ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _openWhatsApp(context);
+                    },
+                    icon: const Icon(Icons.chat),
+                    label: const Text('Abrir WhatsApp Soporte'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      side: const BorderSide(color: AppColors.success),
+                      foregroundColor: AppColors.success,
+                    ),
                   ),
                 ),
-              ),
+              ],
+              const SizedBox(height: 8),
             ],
           ),
         ),
@@ -622,67 +788,167 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     );
   }
 
-  Widget _buildAmountChip(int amount) {
+  Widget _buildAmountChip(int amount, BuildContext context) {
     return ActionChip(
       avatar: Icon(Icons.attach_money, size: 18, color: AppColors.primary),
       label: Text(
-        '$amount ${AppConfig.currency}',
+        '$amount Bs',
         style: GoogleFonts.inter(fontWeight: FontWeight.w600),
       ),
       backgroundColor: AppColors.primary.withOpacity(0.1),
       side: BorderSide.none,
-      onPressed: () => _openWhatsAppWithAmount(amount),
+      onPressed: () {
+        Navigator.pop(context);
+        _openWhatsAppWithAmount(amount);
+      },
     );
   }
 
   Future<void> _openWhatsApp(BuildContext context) async {
+    final wallet = ref.read(walletProvider).wallet;
+    final driverId = wallet?.driverId ?? '';
+
     final message = Uri.encodeComponent(
-      '${AppConfig.supportMessage}\n'
+      'Hola, soy conductor de la app.\n'
       'Solicito recarga de saldo.\n'
-      'ID Conductor: DRIVER_001\n'
+      'ID Conductor: $driverId\n'
       'Fecha: ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
     );
 
-    final url = 'https://wa.me/${AppConfig.whatsappNumber}?text=$message';
+    final url = 'https://wa.me/59162095357?text=$message';
 
     try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No se pudo abrir WhatsApp'),
-            backgroundColor: AppColors.danger,
-          ),
-        );
+      if (await canLaunchUrl(Uri.parse(url))) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      } else {
+        _showSnackBar('No se pudo abrir WhatsApp');
       }
+    } catch (e) {
+      _showSnackBar('Error al abrir WhatsApp');
     }
   }
 
   Future<void> _openWhatsAppWithAmount(int amount) async {
-    final message = Uri.encodeComponent(
-      '${AppConfig.supportMessage}\n'
-      'Monto solicitado: $amount ${AppConfig.currency}\n'
-      'ID Conductor: DRIVER_001\n'
-      'Adjunto comprobante de pago...',
-    );
+    final wallet = ref.read(walletProvider).wallet;
+    final driverId = wallet?.driverId ?? '';
 
-    final url = 'https://wa.me/${AppConfig.whatsappNumber}?text=$message';
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    try {
+      // Show loading indicator
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Creando solicitud de recarga...',
+                style: GoogleFonts.inter(),
+              ),
+            ],
+          ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+
+      // Create top-up request via API
+      final topUpRequest = await ref.read(walletProvider.notifier).requestTopUp(
+            amount,
+            'WHATSAPP',
+          );
+
+      if (!mounted) return;
+
+      // Clear any previous snackbars
+      ScaffoldMessenger.of(context).clearSnackBars();
+
+      if (topUpRequest != null) {
+        // Success - open WhatsApp with reference
+        final message = Uri.encodeComponent(
+          'Hola, soy conductor de la app.\n'
+          'Solicitud de recarga #${topUpRequest.id}\n'
+          'Monto solicitado: $amount Bs\n'
+          'ID Conductor: $driverId\n'
+          'Adjunto comprobante de pago...',
+        );
+
+        final url = 'https://wa.me/59162095357?text=$message';
+
+        if (await canLaunchUrl(Uri.parse(url))) {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+
+          _showSnackBar(
+            '✅ Solicitud #${topUpRequest.id} creada. Envía el comprobante por WhatsApp',
+            isError: false,
+          );
+
+          // Refresh wallet data after a short delay
+          Future.delayed(const Duration(seconds: 1), () {
+            if (mounted) {
+              ref.read(walletProvider.notifier).fetchWallet();
+            }
+          });
+        } else {
+          _showSnackBar('No se pudo abrir WhatsApp');
+        }
+      } else {
+        _showSnackBar('Error al crear la solicitud de recarga');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).clearSnackBars();
+      _showSnackBar('Error: ${e.toString()}');
+    }
+  }
+
+  void _showSnackBar(String message, {bool isError = true}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: GoogleFonts.inter(color: Colors.white),
+        ),
+        backgroundColor: isError ? AppColors.danger : AppColors.success,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
   void _showFullHistory(BuildContext context) {
-    // Navigate to full transaction history or show all
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const TransactionHistoryScreen(),
+      ),
+    );
   }
 
   String _getBlockedReasonText(String reason) {
-    switch (reason) {
+    switch (reason.toUpperCase()) {
       case 'LOW_BALANCE':
         return 'Saldo insuficiente';
       case 'INSUFFICIENT_BALANCE':
         return 'Balance insuficiente para comisión';
       case 'MANUAL_BLOCK':
         return 'Bloqueo manual por administrador';
+      case 'PAYMENT_PENDING':
+        return 'Pago pendiente de verificación';
+      case 'SUSPENDED':
+        return 'Cuenta suspendida';
       default:
         return reason;
     }

@@ -1,6 +1,8 @@
 // lib/providers/earnings_provider.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/earnings_model.dart';
+import '../core/constants/api_constants.dart';
+import '../../services/api_service.dart';
 
 final earningsProvider =
     StateNotifierProvider<EarningsNotifier, EarningsState>((ref) {
@@ -15,6 +17,8 @@ class EarningsState {
   final List<Transaction> transactions;
   final bool isLoading;
   final String? error;
+  final double ratePerMinute;
+  final double commissionRate;
 
   EarningsState({
     this.todayEarnings = 0.0,
@@ -24,6 +28,8 @@ class EarningsState {
     this.transactions = const [],
     this.isLoading = false,
     this.error,
+    this.ratePerMinute = 1.20,
+    this.commissionRate = 0.13,
   });
 
   EarningsState copyWith({
@@ -34,6 +40,8 @@ class EarningsState {
     List<Transaction>? transactions,
     bool? isLoading,
     String? error,
+    double? ratePerMinute,
+    double? commissionRate,
     bool clearError = false,
   }) {
     return EarningsState(
@@ -44,6 +52,8 @@ class EarningsState {
       transactions: transactions ?? this.transactions,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      ratePerMinute: ratePerMinute ?? this.ratePerMinute,
+      commissionRate: commissionRate ?? this.commissionRate,
     );
   }
 }
@@ -57,61 +67,95 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
-      // Simulate API call - replace with actual implementation
-      await Future.delayed(const Duration(milliseconds: 800));
+      // Fetch all data in parallel
+      final results = await Future.wait([
+        _fetchSummary(),
+        _fetchDailyBreakdown(),
+        _fetchTransactions(),
+      ]);
 
-      // Mock data - replace with actual API data
-      final dailyBreakdown = [
-        DailyEarning(day: 'Lun', amount: 120.0, trips: 5),
-        DailyEarning(day: 'Mar', amount: 150.0, trips: 7),
-        DailyEarning(day: 'Mie', amount: 80.0, trips: 3),
-        DailyEarning(day: 'Jue', amount: 200.0, trips: 8),
-        DailyEarning(day: 'Vie', amount: 180.0, trips: 6),
-        DailyEarning(day: 'Sab', amount: 220.0, trips: 9),
-        DailyEarning(day: 'Dom', amount: 100.0, trips: 4),
-      ];
-
-      final transactions = [
-        Transaction(
-          id: 'TXN_001',
-          amount: 150.0,
-          type: 'earning',
-          description: 'Viaje completado #1234',
-          date: DateTime.now().subtract(const Duration(hours: 2)),
-          status: 'completed',
-        ),
-        Transaction(
-          id: 'TXN_002',
-          amount: -19.5,
-          type: 'commission',
-          description: 'Comisión 13% - Viaje #1234',
-          date: DateTime.now().subtract(const Duration(hours: 2)),
-          status: 'deducted',
-        ),
-        Transaction(
-          id: 'TXN_003',
-          amount: 200.0,
-          type: 'earning',
-          description: 'Viaje completado #1235',
-          date: DateTime.now().subtract(const Duration(hours: 5)),
-          status: 'completed',
-        ),
-      ];
+      final summary = results[0] as Map<String, dynamic>?;
+      final dailyBreakdown = results[1] as List<DailyEarning>;
+      final transactions = results[2] as List<Transaction>;
 
       state = state.copyWith(
-        todayEarnings: 350.0,
-        weeklyEarnings: 1050.0,
-        monthlyEarnings: 4200.0,
+        todayEarnings: _toDouble(summary?['todayEarnings']),
+        weeklyEarnings: _toDouble(summary?['weeklyEarnings']),
+        monthlyEarnings: _toDouble(summary?['monthlyEarnings']),
+        ratePerMinute: _toDouble(summary?['ratePerMinute'], defaultValue: 1.20),
+        commissionRate:
+            _toDouble(summary?['commissionRate'], defaultValue: 0.13),
         dailyBreakdown: dailyBreakdown,
         transactions: transactions,
         isLoading: false,
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      print('❌ Earnings load error: $e');
+      print(stackTrace);
       state = state.copyWith(
         isLoading: false,
         error: e.toString(),
       );
     }
+  }
+
+  /// Safely converts any numeric value to double
+  double _toDouble(dynamic value, {double defaultValue = 0.0}) {
+    if (value == null) return defaultValue;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) {
+      return double.tryParse(value) ?? defaultValue;
+    }
+    return defaultValue;
+  }
+
+  Future<Map<String, dynamic>?> _fetchSummary() async {
+    final response = await ApiService.get(ApiConstants.driverEarnings);
+
+    if (response['success'] == true) {
+      return response['data'] as Map<String, dynamic>?;
+    }
+    return null;
+  }
+
+  Future<List<DailyEarning>> _fetchDailyBreakdown() async {
+    final response = await ApiService.get(ApiConstants.driverEarningsDaily);
+
+    if (response['success'] == true) {
+      final data = response['data'] as List<dynamic>? ?? [];
+      return data.map((item) {
+        // Safely convert amount to double
+        final amount = item['amount'];
+        return DailyEarning(
+          day: item['day']?.toString() ?? '',
+          amount:
+              amount is int ? amount.toDouble() : (amount as double? ?? 0.0),
+          trips: 0,
+        );
+      }).toList();
+    }
+    return [];
+  }
+
+  Future<List<Transaction>> _fetchTransactions() async {
+    final response =
+        await ApiService.get(ApiConstants.driverEarningsTransactions);
+
+    // Handle both {data: []} and {success: true, data: []} formats
+    final data = response['data'] as List<dynamic>? ?? [];
+    return data.map((item) {
+      final amount = item['amount'];
+      return Transaction(
+        id: item['id']?.toString() ?? '',
+        amount: amount is int ? amount.toDouble() : (amount as double? ?? 0.0),
+        type: item['type']?.toString() ?? '',
+        description: item['description']?.toString() ?? '',
+        date:
+            DateTime.tryParse(item['date']?.toString() ?? '') ?? DateTime.now(),
+        status: item['status']?.toString() ?? 'completed',
+      );
+    }).toList();
   }
 
   Future<void> refreshEarnings() async {

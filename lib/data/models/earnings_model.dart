@@ -1,4 +1,5 @@
 // lib/data/models/earnings_model.dart
+
 class DailyEarning {
   final String day;
   final double amount;
@@ -7,8 +8,29 @@ class DailyEarning {
   DailyEarning({
     required this.day,
     required this.amount,
-    required this.trips,
+    this.trips = 0,
   });
+
+  factory DailyEarning.fromJson(Map<String, dynamic> json) {
+    // Safe amount parsing - handles int, double, string, null
+    final rawAmount = json['amount'];
+    double amount;
+    if (rawAmount is int) {
+      amount = rawAmount.toDouble();
+    } else if (rawAmount is double) {
+      amount = rawAmount;
+    } else if (rawAmount is String) {
+      amount = double.tryParse(rawAmount) ?? 0.0;
+    } else {
+      amount = 0.0;
+    }
+
+    return DailyEarning(
+      day: json['day']?.toString() ?? '',
+      amount: amount,
+      trips: (json['trips'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class Transaction {
@@ -27,4 +49,28 @@ class Transaction {
     required this.date,
     required this.status,
   });
+
+  factory Transaction.fromJson(Map<String, dynamic> json) {
+    // Safe amount parsing - handles int, double, string, null
+    final rawAmount = json['amount'];
+    double amount;
+    if (rawAmount is int) {
+      amount = rawAmount.toDouble();
+    } else if (rawAmount is double) {
+      amount = rawAmount;
+    } else if (rawAmount is String) {
+      amount = double.tryParse(rawAmount) ?? 0.0;
+    } else {
+      amount = 0.0;
+    }
+
+    return Transaction(
+      id: json['id']?.toString() ?? '',
+      amount: amount,
+      type: json['type']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      date: DateTime.tryParse(json['date']?.toString() ?? '') ?? DateTime.now(),
+      status: json['status']?.toString() ?? 'completed',
+    );
+  }
 }

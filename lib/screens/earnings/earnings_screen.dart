@@ -7,10 +7,10 @@ import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../wallet/wallet_screen.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/app_config.dart';
-import '../../providers/earnings_provider.dart'; // This provides earningsProvider and EarningsState
+import '../../core/constants/api_constants.dart';
+import '../../providers/earnings_provider.dart';
 import '../../providers/wallet_provider.dart';
-import '../../data/models/earnings_model.dart'; // This provides Transaction class
+import '../../data/models/earnings_model.dart';
 
 class EarningsScreen extends ConsumerWidget {
   const EarningsScreen({super.key});
@@ -23,25 +23,81 @@ class EarningsScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.light,
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: _buildWalletHeader(context, walletState)),
-          SliverToBoxAdapter(
-            child: _buildEarningsSummary(earningsState, primaryColor),
-          ),
-          SliverToBoxAdapter(
-            child: _buildEarningsChart(earningsState, primaryColor),
-          ),
-          SliverToBoxAdapter(
-            child: _buildTransactionsList(earningsState.transactions),
-          ),
-        ],
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await ref.read(earningsProvider.notifier).refreshEarnings();
+          ref.read(walletProvider.notifier).refresh();
+        },
+        child: CustomScrollView(
+          slivers: [
+            if (earningsState.isLoading && earningsState.dailyBreakdown.isEmpty)
+              const SliverFillRemaining(
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (earningsState.error != null &&
+                earningsState.dailyBreakdown.isEmpty)
+              SliverFillRemaining(
+                child: _buildErrorState(context, earningsState.error!, ref),
+              )
+            else ...[
+              SliverToBoxAdapter(
+                  child: _buildWalletHeader(context, walletState)),
+              SliverToBoxAdapter(
+                child: _buildEarningsSummary(earningsState, primaryColor),
+              ),
+              SliverToBoxAdapter(
+                child: _buildEarningsChart(earningsState, primaryColor),
+              ),
+              SliverToBoxAdapter(
+                child: _buildTransactionsList(earningsState.transactions),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(BuildContext context, String error, WidgetRef ref) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 64, color: AppColors.danger),
+            const SizedBox(height: 16),
+            Text(
+              'Error al cargar ganancias',
+              style: GoogleFonts.inter(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.dark,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error,
+              style: GoogleFonts.inter(color: AppColors.surface),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () =>
+                  ref.read(earningsProvider.notifier).refreshEarnings(),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildWalletHeader(BuildContext context, dynamic walletState) {
     final wallet = walletState.wallet;
+    // Safe conversion for balance
     final balance = wallet?.balance ?? 0;
     final isBlocked = wallet?.isBlocked ?? false;
 
@@ -99,7 +155,7 @@ class EarningsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '$balance ${AppConfig.currency}',
+            '$balance Bs',
             style: GoogleFonts.inter(
               color: AppColors.white,
               fontSize: 42,
@@ -211,7 +267,7 @@ class EarningsScreen extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Tarifa: 1.20 Bs/min • Comisión: 13% por job completado',
+                    'Tarifa: ${state.ratePerMinute.toStringAsFixed(2)} Bs/min • Comisión: ${(state.commissionRate * 100).toInt()}% por job completado',
                     style: GoogleFonts.inter(
                       color: AppColors.dark,
                       fontSize: 13,
@@ -239,7 +295,7 @@ class EarningsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '${amount.toStringAsFixed(0)} ${AppConfig.currency}',
+          '${amount.toStringAsFixed(0)} Bs',
           style: GoogleFonts.inter(
             color: AppColors.dark,
             fontSize: 18,
@@ -255,6 +311,16 @@ class EarningsScreen extends ConsumerWidget {
   }
 
   Widget _buildEarningsChart(EarningsState state, Color primaryColor) {
+    final dailyData = state.dailyBreakdown;
+
+    // Calculate max Y dynamically
+    double maxAmount = 0;
+    if (dailyData.isNotEmpty) {
+      maxAmount =
+          dailyData.map((e) => e.amount).reduce((a, b) => a > b ? a : b);
+    }
+    final maxY = maxAmount > 0 ? (maxAmount * 1.2).ceilToDouble() : 100.0;
+
     return Container(
       margin: const EdgeInsets.all(20),
       padding: const EdgeInsets.all(20),
@@ -278,68 +344,74 @@ class EarningsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Bs/min acumulado por día',
+            'Bs acumulado por día',
             style: GoogleFonts.inter(color: AppColors.surface, fontSize: 14),
           ),
           const SizedBox(height: 20),
           SizedBox(
             height: 200,
-            child: BarChart(
-              BarChartData(
-                alignment: BarChartAlignment.spaceAround,
-                maxY: 250,
-                barTouchData: BarTouchData(enabled: false),
-                titlesData: FlTitlesData(
-                  show: true,
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (value, meta) {
-                        final days = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-                        final index = value.toInt();
-                        if (index < 0 || index >= days.length) {
-                          return const SizedBox.shrink();
-                        }
-                        return Text(
-                          days[index],
-                          style: GoogleFonts.inter(
-                            color: AppColors.surface,
-                            fontSize: 12,
+            child: dailyData.isEmpty
+                ? Center(
+                    child: Text(
+                      'Sin datos disponibles',
+                      style: GoogleFonts.inter(color: AppColors.surface),
+                    ),
+                  )
+                : BarChart(
+                    BarChartData(
+                      alignment: BarChartAlignment.spaceAround,
+                      maxY: maxY,
+                      barTouchData: BarTouchData(enabled: true),
+                      titlesData: FlTitlesData(
+                        show: true,
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            getTitlesWidget: (value, meta) {
+                              final index = value.toInt();
+                              if (index < 0 || index >= dailyData.length) {
+                                return const SizedBox.shrink();
+                              }
+                              return Text(
+                                dailyData[index].day,
+                                style: GoogleFonts.inter(
+                                  color: AppColors.surface,
+                                  fontSize: 12,
+                                ),
+                              );
+                            },
                           ),
+                        ),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        topTitles: AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                        rightTitles: AxisTitles(
+                          sideTitles: SideTitles(showTitles: false),
+                        ),
+                      ),
+                      gridData: FlGridData(show: false),
+                      borderData: FlBorderData(show: false),
+                      barGroups: dailyData
+                          .asMap()
+                          .entries
+                          .map<BarChartGroupData>((entry) {
+                        return BarChartGroupData(
+                          x: entry.key,
+                          barRods: [
+                            BarChartRodData(
+                              toY: entry.value.amount,
+                              color: primaryColor,
+                              width: 20,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ],
                         );
-                      },
+                      }).toList(),
                     ),
                   ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  topTitles: AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                ),
-                gridData: FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                barGroups: state.dailyBreakdown
-                    .asMap()
-                    .entries
-                    .map<BarChartGroupData>((entry) {
-                  return BarChartGroupData(
-                    x: entry.key,
-                    barRods: [
-                      BarChartRodData(
-                        toY: entry.value.amount,
-                        color: primaryColor,
-                        width: 20,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ],
-                  );
-                }).toList(),
-              ),
-            ),
           ),
         ],
       ),
@@ -408,7 +480,8 @@ class EarningsScreen extends ConsumerWidget {
               itemBuilder: (context, index) {
                 final transaction = transactions[index];
                 final isPositive = transaction.amount > 0;
-                final isCommission = transaction.type == 'commission';
+                final isCommission = transaction.status == 'commission' ||
+                    transaction.type == 'commission_debit';
 
                 return Container(
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -460,7 +533,7 @@ class EarningsScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          '${isPositive ? '+' : ''}${transaction.amount.toStringAsFixed(0)} ${AppConfig.currency}',
+                          '${isPositive ? '+' : ''}${transaction.amount.toStringAsFixed(0)} Bs',
                           style: GoogleFonts.inter(
                             fontWeight: FontWeight.bold,
                             color: isCommission

@@ -1,3 +1,4 @@
+// lib/services/api_service.dart (Updated with query parameters support)
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -83,56 +84,136 @@ class ApiService {
     return token != null && token.isNotEmpty;
   }
 
-  // ✅ ADDED: getToken method that was missing
   static Future<String?> getToken() async {
     return await SecureStorage.read('auth_token');
   }
 
-  static Future<dynamic> get(String endpoint) async {
+  // ✅ UPDATED: get method with query parameters support
+  static Future<Map<String, dynamic>> get(
+    String endpoint, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
     try {
-      final response = await dio.get(endpoint);
-      return response.data;
+      final response = await dio.get(
+        endpoint,
+        queryParameters: queryParameters,
+      );
+
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+
+      return {
+        'success': true,
+        'data': response.data,
+      };
     } on DioException catch (e) {
-      throw _handleError(e);
+      debugPrint('❌ GET Error: ${e.message}');
+      return _handleErrorResponse(e);
     }
   }
 
-  static Future<dynamic> post(
-      String endpoint, Map<String, dynamic> data) async {
+  // ✅ UPDATED: post method with proper return type
+  static Future<Map<String, dynamic>> post(
+    String endpoint,
+    Map<String, dynamic> data,
+  ) async {
     try {
       final response = await dio.post(endpoint, data: data);
-      return response.data;
+
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+
+      return {
+        'success': true,
+        'data': response.data,
+      };
     } on DioException catch (e) {
-      throw _handleError(e);
+      debugPrint('❌ POST Error: ${e.message}');
+      return _handleErrorResponse(e);
     }
   }
 
-  static Future<dynamic> put(String endpoint, Map<String, dynamic> data) async {
+  // ✅ UPDATED: put method with proper return type
+  static Future<Map<String, dynamic>> put(
+    String endpoint,
+    Map<String, dynamic> data,
+  ) async {
     try {
       final response = await dio.put(endpoint, data: data);
-      return response.data;
+
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+
+      return {
+        'success': true,
+        'data': response.data,
+      };
     } on DioException catch (e) {
-      throw _handleError(e);
+      debugPrint('❌ PUT Error: ${e.message}');
+      return _handleErrorResponse(e);
     }
   }
 
-  static Future<dynamic> patch(
-      String endpoint, Map<String, dynamic> data) async {
+  // ✅ UPDATED: patch method with proper return type
+  static Future<Map<String, dynamic>> patch(
+    String endpoint,
+    Map<String, dynamic> data,
+  ) async {
     try {
       final response = await dio.patch(endpoint, data: data);
-      return response.data;
+
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+
+      return {
+        'success': true,
+        'data': response.data,
+      };
     } on DioException catch (e) {
-      throw _handleError(e);
+      debugPrint('❌ PATCH Error: ${e.message}');
+      return _handleErrorResponse(e);
     }
   }
 
-  static Future<dynamic> delete(String endpoint) async {
+  // ✅ UPDATED: delete method with proper return type
+  static Future<Map<String, dynamic>> delete(String endpoint) async {
     try {
       final response = await dio.delete(endpoint);
-      return response.data;
+
+      if (response.data is Map<String, dynamic>) {
+        return response.data as Map<String, dynamic>;
+      }
+
+      return {
+        'success': true,
+        'data': response.data,
+      };
     } on DioException catch (e) {
-      throw _handleError(e);
+      debugPrint('❌ DELETE Error: ${e.message}');
+      return _handleErrorResponse(e);
     }
+  }
+
+  // Helper method to handle error responses
+  static Map<String, dynamic> _handleErrorResponse(DioException e) {
+    if (e.response?.data is Map<String, dynamic>) {
+      final errorData = e.response!.data as Map<String, dynamic>;
+      return {
+        'success': false,
+        ...errorData,
+        'statusCode': e.response?.statusCode,
+      };
+    }
+
+    return {
+      'success': false,
+      'message': _handleError(e),
+      'statusCode': e.response?.statusCode,
+    };
   }
 
   // =======================
