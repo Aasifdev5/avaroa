@@ -1,7 +1,6 @@
 // lib/data/models/job_model.dart
-
 import 'package:intl/intl.dart';
-import '../../core/enums/app_enums.dart'; // Import enums from here ONLY
+import '../../core/enums/app_enums.dart';
 
 class Job {
   final String id;
@@ -19,9 +18,9 @@ class Job {
   final String? cargoType;
   final DateTime createdAt;
   final JobStatus status;
-  final double? distance; // in kilometers
+  final double? distance;
   final double? fareTotal;
-  final double? commission; // ADDED: Commission amount
+  final double? commission;
   final DateTime? acceptedAt;
   final DateTime? pickedUpAt;
   final DateTime? deliveredAt;
@@ -49,7 +48,7 @@ class Job {
     required this.status,
     this.distance,
     this.fareTotal,
-    this.commission, // ADDED
+    this.commission,
     this.acceptedAt,
     this.pickedUpAt,
     this.deliveredAt,
@@ -60,33 +59,26 @@ class Job {
     this.cancellationReason,
   });
 
-  /// Formatted distance string (e.g., "2.5 km" or "800 m")
   String get formattedDistance {
     if (distance == null) return '-- km';
-
     if (distance! < 1) {
-      // Show in meters if less than 1 km
       return '${(distance! * 1000).toStringAsFixed(0)} m';
     } else {
-      // Show in kilometers
       return '${distance!.toStringAsFixed(1)} km';
     }
   }
 
-  /// Formatted fare string
   String get formattedFare {
     if (fareTotal == null) return '0.00';
     return fareTotal!.toStringAsFixed(2);
   }
 
-  /// Commission amount (calculated if not provided)
   double get commissionAmount {
     if (commission != null) return commission!;
     if (fareTotal == null) return 0;
-    return fareTotal! * 0.15; // 15% default commission
+    return fareTotal! * 0.15;
   }
 
-  /// Formatted duration string
   String get formattedDuration {
     if (durationMinutes == null) return '-- min';
     if (durationMinutes! < 60) {
@@ -97,7 +89,6 @@ class Job {
     return mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
   }
 
-  /// Status display text
   String get statusText {
     switch (status) {
       case JobStatus.onWayToPickup:
@@ -135,7 +126,7 @@ class Job {
     JobStatus? status,
     double? distance,
     double? fareTotal,
-    double? commission, // ADDED
+    double? commission,
     DateTime? acceptedAt,
     DateTime? pickedUpAt,
     DateTime? deliveredAt,
@@ -163,7 +154,7 @@ class Job {
       status: status ?? this.status,
       distance: distance ?? this.distance,
       fareTotal: fareTotal ?? this.fareTotal,
-      commission: commission ?? this.commission, // ADDED
+      commission: commission ?? this.commission,
       acceptedAt: acceptedAt ?? this.acceptedAt,
       pickedUpAt: pickedUpAt ?? this.pickedUpAt,
       deliveredAt: deliveredAt ?? this.deliveredAt,
@@ -174,85 +165,8 @@ class Job {
       cancellationReason: cancellationReason ?? this.cancellationReason,
     );
   }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'driver_id': driverId,
-      'vehicle_type': vehicleType.name,
-      'pickup_address': pickupAddress,
-      'delivery_address': deliveryAddress,
-      'pickup_lat': pickupLat,
-      'pickup_lng': pickupLng,
-      'delivery_lat': deliveryLat,
-      'delivery_lng': deliveryLng,
-      'customer_name': customerName,
-      'customer_phone': customerPhone,
-      'weight': weight,
-      'cargo_type': cargoType,
-      'created_at': createdAt.toIso8601String(),
-      'status': status.name,
-      'distance': distance,
-      'fare_total': fareTotal,
-      'commission': commission, // ADDED
-      'accepted_at': acceptedAt?.toIso8601String(),
-      'picked_up_at': pickedUpAt?.toIso8601String(),
-      'delivered_at': deliveredAt?.toIso8601String(),
-      'duration_minutes': durationMinutes,
-      'pod_photos': podPhotos,
-      'signature': signature,
-      'receiver_name': receiverName,
-      'cancellation_reason': cancellationReason,
-    };
-  }
-
-  factory Job.fromJson(Map<String, dynamic> json) {
-    return Job(
-      id: json['id']?.toString() ?? '',
-      driverId: json['driver_id']?.toString() ?? '',
-      vehicleType: VehicleType.values.firstWhere(
-        (e) => e.name == json['vehicle_type'],
-        orElse: () => VehicleType.pickup,
-      ),
-      pickupAddress: json['pickup_address'] ?? '',
-      deliveryAddress: json['delivery_address'] ?? '',
-      pickupLat: (json['pickup_lat'] ?? 0).toDouble(),
-      pickupLng: (json['pickup_lng'] ?? 0).toDouble(),
-      deliveryLat: (json['delivery_lat'] ?? 0).toDouble(),
-      deliveryLng: (json['delivery_lng'] ?? 0).toDouble(),
-      customerName: json['customer_name'] ?? 'Customer',
-      customerPhone: json['customer_phone'] ?? '',
-      weight: json['weight']?.toDouble(),
-      cargoType: json['cargo_type'],
-      createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'])
-          : DateTime.now(),
-      status: JobStatus.values.firstWhere(
-        (e) => e.name == json['status'],
-        orElse: () => JobStatus.onWayToPickup,
-      ),
-      distance: json['distance']?.toDouble(),
-      fareTotal: json['fare_total']?.toDouble(),
-      commission: json['commission']?.toDouble(), // ADDED
-      acceptedAt: json['accepted_at'] != null
-          ? DateTime.parse(json['accepted_at'])
-          : null,
-      pickedUpAt: json['picked_up_at'] != null
-          ? DateTime.parse(json['picked_up_at'])
-          : null,
-      deliveredAt: json['delivered_at'] != null
-          ? DateTime.parse(json['delivered_at'])
-          : null,
-      durationMinutes: json['duration_minutes'],
-      podPhotos: json['pod_photos']?.cast<String>(),
-      signature: json['signature'],
-      receiverName: json['receiver_name'],
-      cancellationReason: json['cancellation_reason'],
-    );
-  }
 }
 
-// JobOffer class for available jobs
 class JobOffer {
   final String id;
   final VehicleType vehicleType;
@@ -269,8 +183,8 @@ class JobOffer {
   final int estimatedDuration;
   final DateTime expiresAt;
   final DateTime createdAt;
-  final double? estimatedFare; // ADDED: Estimated fare amount
-  final double? distance; // ADDED: Distance in km
+  final double? estimatedFare;
+  final double? distance;
 
   JobOffer({
     required this.id,
@@ -288,17 +202,15 @@ class JobOffer {
     required this.estimatedDuration,
     required this.expiresAt,
     required this.createdAt,
-    this.estimatedFare, // ADDED
-    this.distance, // ADDED
+    this.estimatedFare,
+    this.distance,
   });
 
-  /// Formatted estimated fare
   String get formattedEstimatedFare {
     if (estimatedFare == null) return '--';
     return estimatedFare!.toStringAsFixed(2);
   }
 
-  /// Formatted distance
   String get formattedDistance {
     if (distance == null) return '-- km';
     if (distance! < 1) {
@@ -307,7 +219,6 @@ class JobOffer {
     return '${distance!.toStringAsFixed(1)} km';
   }
 
-  /// Convert offer to active Job
   Job toJob(String driverId) {
     return Job(
       id: id,
@@ -330,7 +241,3 @@ class JobOffer {
     );
   }
 }
-
-// REMOVED: Duplicate enum definitions (now in app_enums.dart only)
-// enum VehicleType { ... }
-// enum JobStatus { ... }

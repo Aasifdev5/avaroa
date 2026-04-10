@@ -1,4 +1,3 @@
-// lib/providers/wallet_provider.dart (Updated to match ApiService)
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import '../data/models/wallet_model.dart';
@@ -101,10 +100,24 @@ class WalletNotifier extends StateNotifier<WalletState> {
   }
 
   Future<void> fetchWallet() async {
+    // Check auth first
+    final isAuth = await ApiService.isAuthenticated();
+    if (!isAuth) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'No autenticado - Por favor inicia sesión',
+      );
+      return;
+    }
+
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
-      final response = await ApiService.get(ApiConstants.driverWallet);
+      debugPrint('🔄 Fetching wallet...');
+      final response = await ApiService.get(ApiConstants.driverWallet).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw Exception('Tiempo de espera agotado'),
+      );
 
       if (response['success'] == true) {
         final walletData = response['wallet'];
@@ -137,13 +150,15 @@ class WalletNotifier extends StateNotifier<WalletState> {
           transactions: transactions,
           isLoading: false,
         );
+        debugPrint('✅ Wallet loaded: ${wallet.balance} Bs');
       } else {
         throw Exception(response['message'] ?? 'Failed to fetch wallet');
       }
     } catch (e) {
+      debugPrint('❌ Error fetching wallet: $e');
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: e.toString().replaceAll('Exception: ', ''),
       );
     }
   }
@@ -160,12 +175,23 @@ class WalletNotifier extends StateNotifier<WalletState> {
       };
 
       if (filter != null && filter.isNotEmpty) {
-        queryParams['filter'] = filter;
+        final filterMap = {
+          'Recargas': 'topup',
+          'Comisiones': 'commission_debit',
+          'Ajustes': 'adjustment',
+        };
+        queryParams['filter'] = filterMap[filter] ?? filter.toLowerCase();
       }
+
+      debugPrint('📱 Fetching transactions: page=$page, filter=$filter');
 
       final response = await ApiService.get(
         ApiConstants.driverWalletTransactions,
         queryParameters: queryParams,
+      ).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () =>
+            throw Exception('Request timeout - check your connection'),
       );
 
       if (response['success'] == true) {
@@ -176,13 +202,15 @@ class WalletNotifier extends StateNotifier<WalletState> {
             response['pagination'] as Map<String, dynamic>? ?? {};
 
         final paginationInfo = PaginationInfo(
-          currentPage: pagination['currentPage'] ?? page,
-          lastPage: pagination['lastPage'] ?? 1,
+          currentPage: pagination['current_page'] ?? page,
+          lastPage: pagination['last_page'] ?? page,
           total: pagination['total'] ?? transactions.length,
-          perPage: pagination['perPage'] ?? perPage,
+          perPage: pagination['per_page'] ?? perPage,
         );
 
         state = state.copyWith(pagination: paginationInfo);
+
+        debugPrint('✅ Loaded ${transactions.length} transactions');
 
         return PaginatedTransactionsResponse(
           transactions: transactions,
@@ -194,15 +222,10 @@ class WalletNotifier extends StateNotifier<WalletState> {
       } else {
         throw Exception(response['message'] ?? 'Failed to fetch transactions');
       }
-    } catch (e) {
-      debugPrint('Error fetching paginated transactions: $e');
-      return PaginatedTransactionsResponse(
-        transactions: [],
-        hasMorePages: false,
-        currentPage: page,
-        totalPages: 1,
-        totalItems: 0,
-      );
+    } catch (e, stackTrace) {
+      debugPrint('❌ Error fetching paginated transactions: $e');
+      debugPrint(stackTrace.toString());
+      rethrow;
     }
   }
 
@@ -281,7 +304,7 @@ class WalletNotifier extends StateNotifier<WalletState> {
           'amount': amount,
           'method': method,
         },
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (response['success'] == true) {
         final topUpData = response['data'];
@@ -311,7 +334,7 @@ class WalletNotifier extends StateNotifier<WalletState> {
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: e.toString(),
+        error: e.toString().replaceAll('Exception: ', ''),
       );
       rethrow;
     }
@@ -325,19 +348,25 @@ class WalletNotifier extends StateNotifier<WalletState> {
   }
 
   WalletTransaction _parseTransaction(dynamic txn) {
-    return WalletTransaction(
-      id: txn['id'].toString(),
-      walletId: txn['walletId']?.toString() ?? '',
-      type: _parseTransactionType(txn['type']),
-      amount: (txn['amount'] as num?)?.toInt() ?? 0,
-      direction: txn['direction'] ?? 'DEBIT',
-      referenceType: txn['referenceType'],
-      referenceId: txn['referenceId']?.toString(),
-      createdByAdminId: txn['createdByAdminId']?.toString(),
-      createdAt: txn['createdAt'] != null
-          ? DateTime.parse(txn['createdAt'])
-          : DateTime.now(),
-    );
+    try {
+      return WalletTransaction(
+        id: txn['id']?.toString() ?? '',
+        walletId: txn['walletId']?.toString() ?? '',
+        type: _parseTransactionType(txn['type']),
+        amount: (txn['amount'] as num?)?.toInt() ?? 0,
+        direction: txn['direction'] ?? 'DEBIT',
+        referenceType: txn['referenceType'],
+        referenceId: txn['referenceId']?.toString(),
+        createdByAdminId: txn['createdByAdminId']?.toString(),
+        createdAt: txn['createdAt'] != null
+            ? DateTime.parse(txn['createdAt'])
+            : DateTime.now(),
+      );
+    } catch (e) {
+      debugPrint('❌ Error parsing transaction: $txn');
+      debugPrint('Error: $e');
+      rethrow;
+    }
   }
 
   TransactionType _parseTransactionType(String? type) {

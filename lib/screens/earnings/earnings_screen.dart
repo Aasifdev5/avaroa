@@ -12,11 +12,38 @@ import '../../providers/earnings_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../data/models/earnings_model.dart';
 
-class EarningsScreen extends ConsumerWidget {
+class EarningsScreen extends ConsumerStatefulWidget {
   const EarningsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<EarningsScreen> createState() => _EarningsScreenState();
+}
+
+class _EarningsScreenState extends ConsumerState<EarningsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // CRITICAL FIX: Initialize data when screen opens
+    _initializeData();
+  }
+
+  Future<void> _initializeData() async {
+    // Small delay to ensure widget is mounted
+    await Future.delayed(Duration.zero);
+
+    // Ensure both providers are loaded
+    final earningsNotifier = ref.read(earningsProvider.notifier);
+    final walletNotifier = ref.read(walletProvider.notifier);
+
+    // Load both in parallel
+    await Future.wait([
+      earningsNotifier.loadEarnings(),
+      walletNotifier.fetchWallet(),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final earningsState = ref.watch(earningsProvider);
     final walletState = ref.watch(walletProvider);
     final primaryColor = AppColors.brandBlue;
@@ -26,7 +53,7 @@ class EarningsScreen extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: () async {
           await ref.read(earningsProvider.notifier).refreshEarnings();
-          ref.read(walletProvider.notifier).refresh();
+          await ref.read(walletProvider.notifier).fetchWallet();
         },
         child: CustomScrollView(
           slivers: [
@@ -40,6 +67,7 @@ class EarningsScreen extends ConsumerWidget {
                 child: _buildErrorState(context, earningsState.error!, ref),
               )
             else ...[
+              // CRITICAL FIX: Always show wallet header, even if loading
               SliverToBoxAdapter(
                   child: _buildWalletHeader(context, walletState)),
               SliverToBoxAdapter(
@@ -59,16 +87,23 @@ class EarningsScreen extends ConsumerWidget {
   }
 
   Widget _buildErrorState(BuildContext context, String error, WidgetRef ref) {
+    // Check if it's an auth error
+    final isAuthError = error.toLowerCase().contains('sesión') ||
+        error.toLowerCase().contains('autenticado') ||
+        error.toLowerCase().contains('401');
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline, size: 64, color: AppColors.danger),
+            Icon(isAuthError ? Icons.lock_outline : Icons.error_outline,
+                size: 64,
+                color: isAuthError ? AppColors.warning : AppColors.danger),
             const SizedBox(height: 16),
             Text(
-              'Error al cargar ganancias',
+              isAuthError ? 'Sesión expirada' : 'Error al cargar ganancias',
               style: GoogleFonts.inter(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -83,12 +118,25 @@ class EarningsScreen extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () =>
-                  ref.read(earningsProvider.notifier).refreshEarnings(),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Reintentar'),
-            ),
+            if (isAuthError)
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pushReplacementNamed('/login');
+                },
+                icon: const Icon(Icons.login),
+                label: const Text('Iniciar sesión'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+              )
+            else
+              ElevatedButton.icon(
+                onPressed: () =>
+                    ref.read(earningsProvider.notifier).refreshEarnings(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Reintentar'),
+              ),
           ],
         ),
       ),
@@ -97,9 +145,57 @@ class EarningsScreen extends ConsumerWidget {
 
   Widget _buildWalletHeader(BuildContext context, dynamic walletState) {
     final wallet = walletState.wallet;
+
+    // CRITICAL FIX: Show loading state when wallet is null/loading initially
+    if (wallet == null) {
+      return Container(
+        margin: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [AppColors.brandBlue, AppColors.brandDarkBlue],
+          ),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Saldo en Billetera',
+                  style: GoogleFonts.inter(
+                    color: AppColors.white.withOpacity(0.8),
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: AppColors.white,
+                    strokeWidth: 2,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: 100,
+              height: 24,
+              decoration: BoxDecoration(
+                color: AppColors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     // Safe conversion for balance
-    final balance = wallet?.balance ?? 0;
-    final isBlocked = wallet?.isBlocked ?? false;
+    final balance = wallet.balance ?? 0;
+    final isBlocked = wallet.isBlocked ?? false;
 
     return Container(
       margin: const EdgeInsets.all(20),

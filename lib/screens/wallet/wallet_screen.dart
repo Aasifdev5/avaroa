@@ -1,4 +1,3 @@
-// lib/screens/wallet/wallet_screen.dart (Complete Updated Version)
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -10,6 +9,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/enums/app_enums.dart';
 import '../../data/models/wallet_model.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/api_service.dart';
 import '../../screens/wallet/transaction_history_screen.dart';
 
 class WalletScreen extends ConsumerStatefulWidget {
@@ -26,9 +26,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   @override
   void initState() {
     super.initState();
-    // Use post frame callback to ensure widget is mounted
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadData();
+      _initializeAndLoad();
     });
   }
 
@@ -38,13 +37,26 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     super.dispose();
   }
 
+  // CRITICAL: Initialize API service before loading data
+  Future<void> _initializeAndLoad() async {
+    try {
+      // Ensure ApiService is initialized (loads token from storage)
+      await ApiService.initialize();
+      await _loadData();
+    } catch (e) {
+      debugPrint('❌ Initialization error: $e');
+      if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
   Future<void> _loadData() async {
     if (!mounted) return;
 
     try {
       final notifier = ref.read(walletProvider.notifier);
       await notifier.fetchWallet();
-      // Also fetch paginated transactions if needed
       await notifier.fetchTransactions();
     } catch (e) {
       debugPrint('Error loading wallet: $e');
@@ -80,8 +92,18 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             if (walletState.isLoading && wallet == null)
               const SliverFillRemaining(
                 child: Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.primary,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
+                      SizedBox(height: 16),
+                      Text(
+                        'Cargando...',
+                        style: TextStyle(color: AppColors.surface),
+                      ),
+                    ],
                   ),
                 ),
               )
@@ -127,41 +149,65 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   Widget _buildErrorState(String error) {
+    // Check if it's an auth error
+    final isAuthError = error.toLowerCase().contains('sesión') ||
+        error.toLowerCase().contains('autenticado') ||
+        error.toLowerCase().contains('401');
+
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.error_outline, size: 64, color: AppColors.danger),
-          const SizedBox(height: 16),
-          Text(
-            'Error al cargar',
-            style: GoogleFonts.inter(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.dark,
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(isAuthError ? Icons.lock_outline : Icons.error_outline,
+                size: 64,
+                color: isAuthError ? AppColors.warning : AppColors.danger),
+            const SizedBox(height: 16),
+            Text(
+              isAuthError ? 'Sesión expirada' : 'Error al cargar',
+              style: GoogleFonts.inter(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.dark,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
+            const SizedBox(height: 8),
+            Text(
               error,
               style: GoogleFonts.inter(color: AppColors.surface),
               textAlign: TextAlign.center,
             ),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: _onRefresh,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Reintentar'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            ),
-          ),
-        ],
+            const SizedBox(height: 24),
+            if (isAuthError)
+              ElevatedButton.icon(
+                onPressed: () {
+                  // Navigate to login
+                  Navigator.of(context).pushReplacementNamed('/login');
+                },
+                icon: const Icon(Icons.login),
+                label: const Text('Iniciar sesión'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                ),
+              )
+            else
+              ElevatedButton.icon(
+                onPressed: _initializeAndLoad,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Reintentar'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -833,7 +879,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final driverId = wallet?.driverId ?? '';
 
     try {
-      // Show loading indicator
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -860,7 +905,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
       );
 
-      // Create top-up request via API
       final topUpRequest = await ref.read(walletProvider.notifier).requestTopUp(
             amount,
             'WHATSAPP',
@@ -868,11 +912,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
 
       if (!mounted) return;
 
-      // Clear any previous snackbars
       ScaffoldMessenger.of(context).clearSnackBars();
 
       if (topUpRequest != null) {
-        // Success - open WhatsApp with reference
         final message = Uri.encodeComponent(
           'Hola, soy conductor de la app.\n'
           'Solicitud de recarga #${topUpRequest.id}\n'
@@ -891,7 +933,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             isError: false,
           );
 
-          // Refresh wallet data after a short delay
           Future.delayed(const Duration(seconds: 1), () {
             if (mounted) {
               ref.read(walletProvider.notifier).fetchWallet();
@@ -929,8 +970,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   void _showFullHistory(BuildContext context) {
-    Navigator.push(
-      context,
+    Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => const TransactionHistoryScreen(),
       ),

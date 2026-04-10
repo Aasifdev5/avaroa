@@ -1,4 +1,3 @@
-// lib/screens/wallet/transaction_history_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -8,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/enums/app_enums.dart';
 import '../../data/models/wallet_model.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/api_service.dart';
 
 class TransactionHistoryScreen extends ConsumerStatefulWidget {
   const TransactionHistoryScreen({super.key});
@@ -23,6 +23,8 @@ class _TransactionHistoryScreenState
   int _currentPage = 1;
   bool _hasMorePages = true;
   bool _isLoadingMore = false;
+  bool _isLoading = false;
+  String? _errorMessage;
   List<WalletTransaction> _allTransactions = [];
   String? _selectedFilter;
   final List<String> _filterOptions = [
@@ -35,7 +37,7 @@ class _TransactionHistoryScreenState
   @override
   void initState() {
     super.initState();
-    _loadTransactions();
+    _initializeAndLoad();
     _scrollController.addListener(_onScroll);
   }
 
@@ -46,6 +48,22 @@ class _TransactionHistoryScreenState
     super.dispose();
   }
 
+  // CRITICAL FIX: Initialize API service first
+  Future<void> _initializeAndLoad() async {
+    try {
+      await ApiService.initialize();
+      await _loadTransactions();
+    } catch (e) {
+      debugPrint('❌ Init error in history: $e');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    }
+  }
+
   void _onScroll() {
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent - 200) {
@@ -54,42 +72,64 @@ class _TransactionHistoryScreenState
   }
 
   Future<void> _loadTransactions() async {
+    if (_isLoading) return;
+
     setState(() {
+      _isLoading = true;
+      _errorMessage = null;
       _currentPage = 1;
       _hasMorePages = true;
+      _allTransactions = [];
     });
 
     try {
-      final response =
-          await ref.read(walletProvider.notifier).fetchTransactionsPaginated(
-                page: _currentPage,
-                filter: _selectedFilter,
-              );
+      final response = await ref
+          .read(walletProvider.notifier)
+          .fetchTransactionsPaginated(
+            page: _currentPage,
+            filter: _selectedFilter,
+          )
+          .timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          throw Exception('Tiempo de espera agotado. Intenta de nuevo.');
+        },
+      );
 
       if (mounted) {
         setState(() {
           _allTransactions = response.transactions;
           _hasMorePages = response.hasMorePages;
+          _isLoading = false;
         });
       }
     } catch (e) {
-      _showErrorSnackBar('Error al cargar transacciones');
+      if (mounted) {
+        final errorMsg = e.toString().replaceAll('Exception: ', '');
+        setState(() {
+          _isLoading = false;
+          _errorMessage = errorMsg;
+        });
+        _showErrorSnackBar('Error al cargar transacciones: $errorMsg');
+      }
     }
   }
 
   Future<void> _loadMoreTransactions() async {
-    if (_isLoadingMore || !_hasMorePages) return;
+    if (_isLoadingMore || !_hasMorePages || _isLoading) return;
 
     setState(() {
       _isLoadingMore = true;
     });
 
     try {
-      final response =
-          await ref.read(walletProvider.notifier).fetchTransactionsPaginated(
-                page: _currentPage + 1,
-                filter: _selectedFilter,
-              );
+      final response = await ref
+          .read(walletProvider.notifier)
+          .fetchTransactionsPaginated(
+            page: _currentPage + 1,
+            filter: _selectedFilter,
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (mounted) {
         setState(() {
@@ -100,9 +140,12 @@ class _TransactionHistoryScreenState
         });
       }
     } catch (e) {
-      setState(() {
-        _isLoadingMore = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoadingMore = false;
+        });
+        _showErrorSnackBar('Error al cargar más transacciones');
+      }
     }
   }
 
@@ -123,6 +166,15 @@ class _TransactionHistoryScreenState
       SnackBar(
         content: Text(message),
         backgroundColor: AppColors.danger,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        action: SnackBarAction(
+          label: 'Reintentar',
+          textColor: Colors.white,
+          onPressed: _loadTransactions,
+        ),
       ),
     );
   }
@@ -293,6 +345,97 @@ class _TransactionHistoryScreenState
   }
 
   Widget _buildTransactionsList() {
+    if (_isLoading) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              color: AppColors.primary,
+              strokeWidth: 3,
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Cargando transacciones...',
+              style: TextStyle(
+                color: AppColors.surface,
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_errorMessage != null && _allTransactions.isEmpty) {
+      // Check if it's an auth error
+      final isAuthError = _errorMessage!.toLowerCase().contains('sesión') ||
+          _errorMessage!.toLowerCase().contains('autenticado');
+
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isAuthError ? Icons.lock_outline : Icons.error_outline,
+                size: 64,
+                color: isAuthError
+                    ? AppColors.warning
+                    : AppColors.danger.withOpacity(0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isAuthError ? 'Sesión expirada' : 'Error al cargar',
+                style: GoogleFonts.inter(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.dark,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _errorMessage!,
+                style: GoogleFonts.inter(
+                  color: AppColors.surface,
+                  fontSize: 14,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              if (isAuthError)
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pushReplacementNamed('/login');
+                  },
+                  icon: const Icon(Icons.login),
+                  label: const Text('Iniciar sesión'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 12),
+                  ),
+                )
+              else
+                ElevatedButton.icon(
+                  onPressed: _loadTransactions,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reintentar'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 12),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (_allTransactions.isEmpty && !_isLoadingMore) {
       return Center(
         child: Column(

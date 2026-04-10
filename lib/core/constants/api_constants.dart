@@ -44,11 +44,11 @@ class ApiConstants {
   static const String deliveriesAvailable = '/deliveries/available';
   static const String deliveriesActive = '/deliveries/active';
   static const String deliveriesHistory = '/deliveries/history';
-  static String deliveryAccept(String id) => '/deliveries/$id/accept';
-  static String deliveryReject(String id) => '/deliveries/$id/reject';
-  static String deliveryUpdateStatus(String id) => '/deliveries/$id/status';
-  static String deliveryComplete(String id) => '/deliveries/$id/complete';
-  static String deliveryGetPod(String id) => '/deliveries/$id/pod';
+  static String deliveryAccept(String trip) => '/deliveries/$trip/accept';
+  static String deliveryReject(String trip) => '/deliveries/$trip/reject';
+  static String deliveryUpdateStatus(String trip) => '/deliveries/$trip/status';
+  static String deliveryComplete(String trip) => '/deliveries/$trip/complete';
+  static String deliveryGetPod(String trip) => '/deliveries/$trip/pod';
 
   // Wallet
   static const String driverWallet = '/driver/wallet';

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/api_constants.dart';
 import '../services/api_service.dart';
 import '../data/models/job_model.dart';
-import '../core/enums/app_enums.dart'; // ADD THIS BACK - imports JobStatus and VehicleType
+import '../core/enums/app_enums.dart';
 
 final jobProvider = StateNotifierProvider<JobNotifier, JobState>((ref) {
   return JobNotifier();
@@ -52,6 +52,8 @@ class JobNotifier extends StateNotifier<JobState> {
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
+      await ApiService.initialize();
+
       final url = ApiConstants.deliveriesAvailable;
       debugPrint('📡 API URL: $url');
 
@@ -63,32 +65,41 @@ class JobNotifier extends StateNotifier<JobState> {
         throw Exception(response['message'] ?? 'Failed to fetch jobs');
       }
 
+      // CRITICAL FIX: Handle both 'deliveries' and empty response
       final List<dynamic> deliveries = response['deliveries'] ?? [];
       debugPrint('📦 Deliveries count: ${deliveries.length}');
 
       if (deliveries.isEmpty) {
         debugPrint('⚠️ No deliveries in response');
+        state = state.copyWith(availableOffers: [], isLoading: false);
+        return;
       }
 
       final offers = deliveries.map((d) {
-        debugPrint('📝 Processing delivery: $d');
+        debugPrint('📝 Processing delivery ID: ${d['id']}');
 
-        // Parse created_at safely
+        // CRITICAL FIX: Handle snake_case from PHP backend
+        // PHP sends: expires_at, pickup_address, delivery_address, etc.
+
         DateTime createdAt;
         try {
-          createdAt = DateTime.parse(d['created_at']);
+          // Try both snake_case and camelCase
+          final createdAtStr = d['created_at'] ?? d['createdAt'];
+          createdAt = DateTime.parse(createdAtStr);
         } catch (e) {
           debugPrint('⚠️ Error parsing created_at: $e, using NOW()');
           createdAt = DateTime.now();
         }
 
-        // Parse expires_at safely - enforce 1 hour minimum from created_at
         DateTime expiresAt;
         try {
-          expiresAt = DateTime.parse(d['expires_at']);
+          // Try both snake_case and camelCase
+          final expiresAtStr = d['expires_at'] ?? d['expiresAt'];
+          expiresAt = DateTime.parse(expiresAtStr);
+
+          // Ensure minimum 1 hour from created
           final oneHourFromCreated = createdAt.add(const Duration(hours: 1));
           if (expiresAt.isBefore(oneHourFromCreated)) {
-            debugPrint('⚠️ Expires_at too short, extending to 1 hour');
             expiresAt = oneHourFromCreated;
           }
         } catch (e) {
@@ -96,26 +107,26 @@ class JobNotifier extends StateNotifier<JobState> {
           expiresAt = createdAt.add(const Duration(hours: 1));
         }
 
-        debugPrint('⏰ createdAt: $createdAt, expiresAt: $expiresAt');
-
+        // CRITICAL FIX: Handle all snake_case fields from PHP
         return JobOffer(
           id: d['id']?.toString() ?? '',
-          vehicleType: _parseVehicleType(d['vehicle_type']),
-          pickupAddress: d['pickup_address'] ?? '',
-          deliveryAddress: d['delivery_address'] ?? '',
-          pickupLat: (d['pickup_lat'] ?? 0).toDouble(),
-          pickupLng: (d['pickup_lng'] ?? 0).toDouble(),
-          deliveryLat: (d['delivery_lat'] ?? 0).toDouble(),
-          deliveryLng: (d['delivery_lng'] ?? 0).toDouble(),
-          customerName: d['customer_name'] ?? 'Customer',
-          customerPhone: d['customer_phone'] ?? '',
-          weight: d['weight']?.toDouble(),
-          cargoType: d['cargo_type'],
-          estimatedDuration: d['estimated_duration'] ?? 30,
+          vehicleType: _parseVehicleType(d['vehicle_type'] ?? d['vehicleType']),
+          pickupAddress: d['pickup_address'] ?? d['pickupAddress'] ?? '',
+          deliveryAddress: d['delivery_address'] ?? d['deliveryAddress'] ?? '',
+          pickupLat: _toDouble(d['pickup_lat'] ?? d['pickupLat']),
+          pickupLng: _toDouble(d['pickup_lng'] ?? d['pickupLng']),
+          deliveryLat: _toDouble(d['delivery_lat'] ?? d['deliveryLat']),
+          deliveryLng: _toDouble(d['delivery_lng'] ?? d['deliveryLng']),
+          customerName: d['customer_name'] ?? d['customerName'] ?? 'Customer',
+          customerPhone: d['customer_phone'] ?? d['customerPhone'] ?? '',
+          weight: _toDouble(d['weight']),
+          cargoType: d['cargo_type'] ?? d['cargoType'],
+          estimatedDuration:
+              d['estimated_duration'] ?? d['estimatedDuration'] ?? 30,
           expiresAt: expiresAt,
           createdAt: createdAt,
-          estimatedFare: d['estimated_fare']?.toDouble(),
-          distance: d['distance']?.toDouble(),
+          estimatedFare: _toDouble(d['estimated_fare'] ?? d['estimatedFare']),
+          distance: _toDouble(d['distance']),
         );
       }).toList();
 
@@ -129,35 +140,22 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Get active delivery from API
-  Future<void> getActiveDelivery() async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final response = await ApiService.get(ApiConstants.deliveriesActive);
-
-      if (response['success'] != true) {
-        throw Exception(
-            response['message'] ?? 'Failed to fetch active delivery');
-      }
-
-      if (response['has_active_delivery'] == true && response['trip'] != null) {
-        final trip = response['trip'];
-        final job = _tripToJob(trip);
-        state = state.copyWith(activeJob: job, isLoading: false);
-      } else {
-        state = state.copyWith(activeJob: null, isLoading: false);
-      }
-    } catch (e, stackTrace) {
-      debugPrint('Error getting active delivery: $e');
-      debugPrint(stackTrace.toString());
-      state = state.copyWith(isLoading: false, error: e.toString());
-    }
+  // Helper: Safe double conversion
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
   }
 
   // Accept job via API
   Future<void> acceptJob(String offerId) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      await ApiService.initialize();
+
+      // CRITICAL FIX: Use correct endpoint format matching PHP
       final response = await ApiService.post(
         ApiConstants.deliveryAccept(offerId),
         {},
@@ -167,7 +165,6 @@ class JobNotifier extends StateNotifier<JobState> {
         throw Exception(response['message'] ?? 'Failed to accept job');
       }
 
-      // Remove from available, set as active
       final offer = state.availableOffers.firstWhere((o) => o.id == offerId);
       final job = offer.toJob('DRIVER_001').copyWith(
             status: JobStatus.onWayToPickup,
@@ -191,8 +188,13 @@ class JobNotifier extends StateNotifier<JobState> {
   // Reject job via API
   Future<void> rejectJob(String offerId) async {
     try {
-      final response =
-          await ApiService.post(ApiConstants.deliveryReject(offerId), {});
+      await ApiService.initialize();
+
+      // CRITICAL FIX: Use correct endpoint format matching PHP
+      final response = await ApiService.post(
+        ApiConstants.deliveryReject(offerId),
+        {},
+      );
 
       if (response['success'] != true) {
         throw Exception(response['message'] ?? 'Failed to reject job');
@@ -209,12 +211,41 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
+  // Get active delivery from API
+  Future<void> getActiveDelivery() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await ApiService.initialize();
+
+      final response = await ApiService.get(ApiConstants.deliveriesActive);
+
+      if (response['success'] != true) {
+        throw Exception(
+            response['message'] ?? 'Failed to fetch active delivery');
+      }
+
+      // CRITICAL FIX: PHP returns 'has_active_delivery' and 'trip'
+      if (response['has_active_delivery'] == true && response['trip'] != null) {
+        final trip = response['trip'];
+        final job = _tripToJob(trip);
+        state = state.copyWith(activeJob: job, isLoading: false);
+      } else {
+        state = state.copyWith(activeJob: null, isLoading: false);
+      }
+    } catch (e, stackTrace) {
+      debugPrint('Error getting active delivery: $e');
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
   // Update job status via API
   Future<void> updateJobStatus(JobStatus newStatus, {String? reason}) async {
     if (state.activeJob == null) return;
 
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      await ApiService.initialize();
+
       final jobId = state.activeJob!.id;
       final statusString = _jobStatusToString(newStatus);
 
@@ -230,10 +261,7 @@ class JobNotifier extends StateNotifier<JobState> {
         throw Exception(response['message'] ?? 'Failed to update status');
       }
 
-      // Update local state
       DateTime? pickedUpAt = state.activeJob!.pickedUpAt;
-      DateTime? deliveredAt = state.activeJob!.deliveredAt;
-
       if (newStatus == JobStatus.cargoPickedUp && pickedUpAt == null) {
         pickedUpAt = DateTime.now();
       }
@@ -241,13 +269,11 @@ class JobNotifier extends StateNotifier<JobState> {
       final updatedJob = state.activeJob!.copyWith(
         status: newStatus,
         pickedUpAt: pickedUpAt,
-        deliveredAt: deliveredAt,
       );
 
       state = state.copyWith(activeJob: updatedJob, isLoading: false);
     } catch (e, stackTrace) {
       debugPrint('Error updating job status: $e');
-      debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
       rethrow;
     }
@@ -270,6 +296,8 @@ class JobNotifier extends StateNotifier<JobState> {
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
+      await ApiService.initialize();
+
       final response = await ApiService.uploadPod(
         ApiConstants.deliveryComplete(tripId.toString()),
         photoPaths: photos,
@@ -284,7 +312,6 @@ class JobNotifier extends StateNotifier<JobState> {
         throw Exception(response['message'] ?? 'Failed to complete delivery');
       }
 
-      // Calculate final metrics
       final now = DateTime.now();
       final pickedUpAt = state.activeJob?.pickedUpAt ??
           now.subtract(const Duration(minutes: 20));
@@ -307,11 +334,8 @@ class JobNotifier extends StateNotifier<JobState> {
           isLoading: false,
         );
       }
-
-      return response;
     } catch (e, stackTrace) {
       debugPrint('Error completing job: $e');
-      debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
       rethrow;
     }
@@ -323,6 +347,8 @@ class JobNotifier extends StateNotifier<JobState> {
 
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      await ApiService.initialize();
+
       final jobId = state.activeJob!.id;
 
       final response = await ApiService.post(
@@ -349,27 +375,61 @@ class JobNotifier extends StateNotifier<JobState> {
       );
     } catch (e, stackTrace) {
       debugPrint('Error cancelling job: $e');
-      debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 
   // Fetch job history
   Future<void> fetchJobHistory() async {
+    // Prevent concurrent calls
+    if (state.isLoading) return;
+
     state = state.copyWith(isLoading: true, clearError: true);
+
     try {
+      await ApiService.initialize();
+
       final response = await ApiService.get(ApiConstants.deliveriesHistory);
+
+      debugPrint('📜 History API Response: $response');
 
       if (response['success'] != true) {
         throw Exception(response['message'] ?? 'Failed to fetch history');
       }
 
-      final List<dynamic> trips = response['data'] ?? [];
+      // Extract data array - handle different possible structures
+      List<dynamic> tripsData;
+      if (response['data'] is List) {
+        tripsData = response['data'];
+      } else if (response['trips'] is List) {
+        tripsData = response['trips'];
+      } else if (response['history'] is List) {
+        tripsData = response['history'];
+      } else {
+        debugPrint('⚠️ No recognized data key in response');
+        tripsData = [];
+      }
 
-      final history = trips.map((t) => _tripToJob(t)).toList();
+      debugPrint('📜 Found ${tripsData.length} history items');
+
+      final history = tripsData
+          .map((trip) {
+            try {
+              return _tripToJob(trip);
+            } catch (e, stackTrace) {
+              debugPrint('❌ Error parsing trip ${trip['id']}: $e');
+              debugPrint('Trip data: $trip');
+              return null;
+            }
+          })
+          .where((job) => job != null)
+          .cast<Job>()
+          .toList();
+
+      debugPrint('✅ Successfully parsed ${history.length} jobs');
       state = state.copyWith(jobHistory: history, isLoading: false);
     } catch (e, stackTrace) {
-      debugPrint('Error fetching job history: $e');
+      debugPrint('❌ Error in fetchJobHistory: $e');
       debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
     }
@@ -377,28 +437,51 @@ class JobNotifier extends StateNotifier<JobState> {
 
   // Helper: Convert API trip to Job model
   Job _tripToJob(dynamic trip) {
+    // CRITICAL FIX: Handle both snake_case and camelCase from PHP
     return Job(
       id: trip['id'].toString(),
-      driverId: trip['driver_id']?.toString() ?? '',
-      vehicleType: _parseVehicleType(trip['vehicle_type']),
-      pickupAddress: trip['origin_address'] ?? trip['origin_url'] ?? '',
-      deliveryAddress:
-          trip['destination_address'] ?? trip['destination_url'] ?? '',
-      pickupLat: trip['origin_lat']?.toDouble() ?? 0,
-      pickupLng: trip['origin_lng']?.toDouble() ?? 0,
-      deliveryLat: trip['destination_lat']?.toDouble() ?? 0,
-      deliveryLng: trip['destination_lng']?.toDouble() ?? 0,
-      customerName: trip['customer']?['name'] ?? 'Customer',
-      customerPhone: trip['customer']?['phone'] ?? '',
-      weight: trip['weight']?.toDouble(),
-      cargoType: trip['cargo_type'],
+      driverId:
+          trip['driver_id']?.toString() ?? trip['driverId']?.toString() ?? '',
+      vehicleType:
+          _parseVehicleType(trip['vehicle_type'] ?? trip['vehicleType']),
+      pickupAddress: trip['origin_address'] ??
+          trip['origin_url'] ??
+          trip['pickupAddress'] ??
+          '',
+      deliveryAddress: trip['destination_address'] ??
+          trip['destination_url'] ??
+          trip['deliveryAddress'] ??
+          '',
+      pickupLat: _toDouble(
+          trip['origin_lat'] ?? trip['originLat'] ?? trip['pickupLat']),
+      pickupLng: _toDouble(
+          trip['origin_lng'] ?? trip['originLng'] ?? trip['pickupLng']),
+      deliveryLat: _toDouble(trip['destination_lat'] ??
+          trip['destinationLat'] ??
+          trip['deliveryLat']),
+      deliveryLng: _toDouble(trip['destination_lng'] ??
+          trip['destinationLng'] ??
+          trip['deliveryLng']),
+      customerName: trip['customer']?['name'] ??
+          trip['customer_name'] ??
+          trip['customerName'] ??
+          'Customer',
+      customerPhone: trip['customer']?['phone'] ??
+          trip['customer_phone'] ??
+          trip['customerPhone'] ??
+          '',
+      weight: _toDouble(trip['weight']),
+      cargoType: trip['cargo_type'] ?? trip['cargoType'],
       createdAt: trip['created_at'] != null
           ? DateTime.parse(trip['created_at'])
-          : DateTime.now(),
+          : trip['createdAt'] != null
+              ? DateTime.parse(trip['createdAt'])
+              : DateTime.now(),
       status: _parseTripStatus(trip['status']),
-      distance: trip['distance']?.toDouble(),
-      fareTotal: trip['fare_total']?.toDouble(),
-      commission: trip['commission']?.toDouble(),
+      distance: _toDouble(trip['distance']),
+      fareTotal:
+          _toDouble(trip['fare_total'] ?? trip['fareTotal'] ?? trip['price']),
+      commission: _toDouble(trip['commission']),
     );
   }
 

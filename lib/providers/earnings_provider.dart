@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/earnings_model.dart';
 import '../core/constants/api_constants.dart';
 import '../../services/api_service.dart';
+import 'wallet_provider.dart'; // Import wallet provider
 
 final earningsProvider =
     StateNotifierProvider<EarningsNotifier, EarningsState>((ref) {
-  return EarningsNotifier();
+  return EarningsNotifier(ref);
 });
 
 class EarningsState {
@@ -59,7 +60,9 @@ class EarningsState {
 }
 
 class EarningsNotifier extends StateNotifier<EarningsState> {
-  EarningsNotifier() : super(EarningsState()) {
+  final Ref _ref; // Store ref to access other providers
+
+  EarningsNotifier(this._ref) : super(EarningsState()) {
     loadEarnings();
   }
 
@@ -67,16 +70,25 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
-      // Fetch all data in parallel
+      // CRITICAL FIX: Ensure ApiService is initialized first
+      await ApiService.initialize();
+
+      // CRITICAL FIX: Load wallet data FIRST (or in parallel with earnings)
+      // This ensures wallet is available for EarningsScreen
+      final walletNotifier = _ref.read(walletProvider.notifier);
+
+      // Fetch all data in parallel including wallet
       final results = await Future.wait([
         _fetchSummary(),
         _fetchDailyBreakdown(),
         _fetchTransactions(),
+        walletNotifier.fetchWallet(), // Load wallet here too!
       ]);
 
       final summary = results[0] as Map<String, dynamic>?;
       final dailyBreakdown = results[1] as List<DailyEarning>;
       final transactions = results[2] as List<Transaction>;
+      // Wallet is now loaded via results[3]
 
       state = state.copyWith(
         todayEarnings: _toDouble(summary?['todayEarnings']),
@@ -124,16 +136,7 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
 
     if (response['success'] == true) {
       final data = response['data'] as List<dynamic>? ?? [];
-      return data.map((item) {
-        // Safely convert amount to double
-        final amount = item['amount'];
-        return DailyEarning(
-          day: item['day']?.toString() ?? '',
-          amount:
-              amount is int ? amount.toDouble() : (amount as double? ?? 0.0),
-          trips: 0,
-        );
-      }).toList();
+      return data.map((item) => DailyEarning.fromJson(item)).toList();
     }
     return [];
   }
@@ -142,20 +145,8 @@ class EarningsNotifier extends StateNotifier<EarningsState> {
     final response =
         await ApiService.get(ApiConstants.driverEarningsTransactions);
 
-    // Handle both {data: []} and {success: true, data: []} formats
     final data = response['data'] as List<dynamic>? ?? [];
-    return data.map((item) {
-      final amount = item['amount'];
-      return Transaction(
-        id: item['id']?.toString() ?? '',
-        amount: amount is int ? amount.toDouble() : (amount as double? ?? 0.0),
-        type: item['type']?.toString() ?? '',
-        description: item['description']?.toString() ?? '',
-        date:
-            DateTime.tryParse(item['date']?.toString() ?? '') ?? DateTime.now(),
-        status: item['status']?.toString() ?? 'completed',
-      );
-    }).toList();
+    return data.map((item) => Transaction.fromJson(item)).toList();
   }
 
   Future<void> refreshEarnings() async {
