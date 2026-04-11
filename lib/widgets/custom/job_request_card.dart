@@ -1,4 +1,3 @@
-// lib/widgets/custom/job_request_card.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +7,6 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_config.dart';
 import '../../data/models/job_model.dart';
 import '../../providers/job_provider.dart';
-import '../../providers/wallet_provider.dart';
 import '../../screens/jobs/active_job_screen.dart';
 
 class JobRequestCard extends ConsumerStatefulWidget {
@@ -29,12 +27,9 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
   void initState() {
     super.initState();
     _calculateTimeLeft();
-    // Update every second for real-time countdown
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
-        setState(() {
-          _calculateTimeLeft();
-        });
+        setState(() => _calculateTimeLeft());
       }
     });
   }
@@ -44,26 +39,22 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
     final difference = widget.offer.expiresAt.difference(now);
     timeLeftSeconds = difference.inSeconds;
     isExpired = timeLeftSeconds <= 0;
-
-    // Stop timer when expired to save resources
     if (isExpired && _timer.isActive) {
       _timer.cancel();
     }
   }
 
   String _formatDuration(int seconds) {
-    if (seconds <= 0) return 'Expirado';
-
+    if (seconds <= 0) return 'Expired';
     final hours = seconds ~/ 3600;
     final minutes = (seconds % 3600) ~/ 60;
     final secs = seconds % 60;
-
     if (hours > 0) {
-      return 'Expira en ${hours}h ${minutes}m ${secs}s';
+      return '${hours}h ${minutes}m ${secs}s';
     } else if (minutes > 0) {
-      return 'Expira en ${minutes}m ${secs}s';
+      return '${minutes}m ${secs}s';
     } else {
-      return 'Expira en ${secs}s';
+      return '${secs}s';
     }
   }
 
@@ -75,10 +66,6 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
 
   @override
   Widget build(BuildContext context) {
-    // COMMENTED OUT: Wallet balance check for testing
-    final canAccept = true;
-    final estimatedCommission = 0;
-
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -109,34 +96,34 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isExpired ? 'Expirado' : 'Nueva Solicitud de Envío',
-                      style: GoogleFonts.inter(
-                        color: AppColors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    // REAL-TIME COUNTDOWN
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: Text(
-                        isExpired
-                            ? 'Ya no disponible'
-                            : _formatDuration(timeLeftSeconds),
-                        key: ValueKey(
-                            timeLeftSeconds), // Forces animation on change
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isExpired ? 'Expired' : 'New Delivery Request',
                         style: GoogleFonts.inter(
-                          color: AppColors.white.withOpacity(0.9),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                          color: AppColors.white,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: Text(
+                          isExpired
+                              ? 'No longer available'
+                              : _formatDuration(timeLeftSeconds),
+                          key: ValueKey(timeLeftSeconds),
+                          style: GoogleFonts.inter(
+                            color: AppColors.white.withOpacity(0.9),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -148,7 +135,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    '${widget.offer.formattedEstimatedFare ?? '0.00'} ${AppConfig.currency}',
+                    '${widget.offer.formattedEstimatedFare} ${AppConfig.currency}',
                     style: GoogleFonts.inter(
                       color: AppColors.white,
                       fontWeight: FontWeight.bold,
@@ -164,14 +151,14 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
               children: [
                 _buildLocationRow(
                   Icons.location_on,
-                  'Recogida',
+                  'Pickup',
                   widget.offer.pickupAddress,
                   AppColors.brandBlue,
                 ),
                 const SizedBox(height: 12),
                 _buildLocationRow(
                   Icons.flag,
-                  'Entrega',
+                  'Delivery',
                   widget.offer.deliveryAddress,
                   AppColors.success,
                 ),
@@ -182,17 +169,17 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                     _buildInfoItem(
                       Icons.local_shipping,
                       widget.offer.vehicleType.name,
-                      'Vehículo',
+                      'Vehicle',
                     ),
                     _buildInfoItem(
                       Icons.scale,
                       '${widget.offer.weight?.toStringAsFixed(1) ?? '--'}kg',
-                      'Peso',
+                      'Weight',
                     ),
                     _buildInfoItem(
                       Icons.access_time,
                       '${widget.offer.estimatedDuration} min',
-                      'Tiempo Est.',
+                      'Est. Time',
                     ),
                   ],
                 ),
@@ -201,13 +188,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: isExpired
-                            ? null
-                            : () {
-                                ref
-                                    .read(jobProvider.notifier)
-                                    .rejectJob(widget.offer.id);
-                              },
+                        onPressed: isExpired ? null : () => _rejectJob(),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           side: const BorderSide(color: AppColors.danger),
@@ -216,7 +197,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                           ),
                         ),
                         child: Text(
-                          'Rechazar',
+                          'Reject',
                           style: GoogleFonts.inter(
                             color: isExpired
                                 ? AppColors.surface
@@ -229,20 +210,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: (isExpired || !canAccept)
-                            ? null
-                            : () {
-                                ref
-                                    .read(jobProvider.notifier)
-                                    .acceptJob(widget.offer.id);
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const ActiveJobScreen(),
-                                  ),
-                                );
-                              },
+                        onPressed: isExpired ? null : () => _acceptJob(),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.brandBlue,
                           foregroundColor: AppColors.white,
@@ -254,7 +222,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                           ),
                         ),
                         child: Text(
-                          'Aceptar',
+                          'Accept',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -267,6 +235,40 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
         ],
       ),
     ).animate().fadeIn().slideX();
+  }
+
+  Future<void> _acceptJob() async {
+    try {
+      await ref.read(jobProvider.notifier).acceptJob(widget.offer.id);
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const ActiveJobScreen(),
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error accepting job: $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectJob() async {
+    try {
+      await ref.read(jobProvider.notifier).rejectJob(widget.offer.id);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error rejecting job: $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
   }
 
   Widget _buildLocationRow(

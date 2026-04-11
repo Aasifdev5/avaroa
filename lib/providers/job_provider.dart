@@ -1,4 +1,3 @@
-// lib/providers/job_provider.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/api_constants.dart';
@@ -16,6 +15,7 @@ class JobState {
   final List<Job> jobHistory;
   final bool isLoading;
   final String? error;
+  final bool hasActiveJobCheck;
 
   JobState({
     this.availableOffers = const [],
@@ -23,6 +23,7 @@ class JobState {
     this.jobHistory = const [],
     this.isLoading = false,
     this.error,
+    this.hasActiveJobCheck = false,
   });
 
   JobState copyWith({
@@ -31,14 +32,17 @@ class JobState {
     List<Job>? jobHistory,
     bool? isLoading,
     String? error,
+    bool? hasActiveJobCheck,
     bool clearError = false,
+    bool clearActiveJob = false,
   }) {
     return JobState(
       availableOffers: availableOffers ?? this.availableOffers,
-      activeJob: activeJob ?? this.activeJob,
+      activeJob: clearActiveJob ? null : (activeJob ?? this.activeJob),
       jobHistory: jobHistory ?? this.jobHistory,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      hasActiveJobCheck: hasActiveJobCheck ?? this.hasActiveJobCheck,
     );
   }
 }
@@ -46,7 +50,8 @@ class JobState {
 class JobNotifier extends StateNotifier<JobState> {
   JobNotifier() : super(JobState());
 
-  // Fetch available deliveries from API
+  // ==================== AVAILABLE JOBS ====================
+
   Future<void> fetchAvailableJobs() async {
     debugPrint('🚀 fetchAvailableJobs() STARTED');
     state = state.copyWith(isLoading: true, clearError: true);
@@ -54,60 +59,42 @@ class JobNotifier extends StateNotifier<JobState> {
     try {
       await ApiService.initialize();
 
-      final url = ApiConstants.deliveriesAvailable;
-      debugPrint('📡 API URL: $url');
-
-      final response = await ApiService.get(url);
+      final response = await ApiService.get(ApiConstants.deliveriesAvailable);
       debugPrint('📥 RAW RESPONSE: $response');
 
       if (response['success'] != true) {
-        debugPrint('❌ API returned success=false: ${response['message']}');
         throw Exception(response['message'] ?? 'Failed to fetch jobs');
       }
 
-      // CRITICAL FIX: Handle both 'deliveries' and empty response
       final List<dynamic> deliveries = response['deliveries'] ?? [];
       debugPrint('📦 Deliveries count: ${deliveries.length}');
 
       if (deliveries.isEmpty) {
-        debugPrint('⚠️ No deliveries in response');
         state = state.copyWith(availableOffers: [], isLoading: false);
         return;
       }
 
       final offers = deliveries.map((d) {
-        debugPrint('📝 Processing delivery ID: ${d['id']}');
-
-        // CRITICAL FIX: Handle snake_case from PHP backend
-        // PHP sends: expires_at, pickup_address, delivery_address, etc.
-
         DateTime createdAt;
         try {
-          // Try both snake_case and camelCase
           final createdAtStr = d['created_at'] ?? d['createdAt'];
           createdAt = DateTime.parse(createdAtStr);
         } catch (e) {
-          debugPrint('⚠️ Error parsing created_at: $e, using NOW()');
           createdAt = DateTime.now();
         }
 
         DateTime expiresAt;
         try {
-          // Try both snake_case and camelCase
           final expiresAtStr = d['expires_at'] ?? d['expiresAt'];
           expiresAt = DateTime.parse(expiresAtStr);
-
-          // Ensure minimum 1 hour from created
           final oneHourFromCreated = createdAt.add(const Duration(hours: 1));
           if (expiresAt.isBefore(oneHourFromCreated)) {
             expiresAt = oneHourFromCreated;
           }
         } catch (e) {
-          debugPrint('⚠️ Error parsing expires_at: $e, using +1 hour');
           expiresAt = createdAt.add(const Duration(hours: 1));
         }
 
-        // CRITICAL FIX: Handle all snake_case fields from PHP
         return JobOffer(
           id: d['id']?.toString() ?? '',
           vehicleType: _parseVehicleType(d['vehicle_type'] ?? d['vehicleType']),
@@ -130,9 +117,7 @@ class JobNotifier extends StateNotifier<JobState> {
         );
       }).toList();
 
-      debugPrint('✅ Final offers count: ${offers.length}');
       state = state.copyWith(availableOffers: offers, isLoading: false);
-      debugPrint('🎉 fetchAvailableJobs() COMPLETED');
     } catch (e, stackTrace) {
       debugPrint('💥 ERROR in fetchAvailableJobs: $e');
       debugPrint(stackTrace.toString());
@@ -140,22 +125,59 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Helper: Safe double conversion
-  double _toDouble(dynamic value) {
-    if (value == null) return 0.0;
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    if (value is String) return double.tryParse(value) ?? 0.0;
-    return 0.0;
+  // ==================== ACTIVE JOB ====================
+
+  Future<void> getActiveDelivery() async {
+    debugPrint('🚀 getActiveDelivery() STARTED');
+    state = state.copyWith(isLoading: true, clearError: true);
+
+    try {
+      await ApiService.initialize();
+
+      final response = await ApiService.get(ApiConstants.deliveriesActive);
+      debugPrint('📥 Active Delivery Response: $response');
+
+      // Handle both response formats - some APIs return success, others return has_active_delivery directly
+      final bool hasActiveDelivery = response['has_active_delivery'] == true ||
+          (response['trip'] != null && response['success'] != false);
+
+      if (hasActiveDelivery && response['trip'] != null) {
+        final trip = response['trip'];
+        try {
+          final job = _tripToJob(trip);
+          debugPrint(
+              '✅ Active job parsed: ${job.id} with status: ${job.status}');
+          state = state.copyWith(
+              activeJob: job, isLoading: false, hasActiveJobCheck: true);
+        } catch (e, stackTrace) {
+          debugPrint('❌ Error parsing trip to job: $e');
+          debugPrint(stackTrace.toString());
+          state = state.copyWith(
+              activeJob: null,
+              isLoading: false,
+              hasActiveJobCheck: true,
+              error: 'Failed to parse active delivery data: $e');
+        }
+      } else {
+        debugPrint('ℹ️ No active delivery');
+        state = state.copyWith(
+            activeJob: null, isLoading: false, hasActiveJobCheck: true);
+      }
+    } catch (e, stackTrace) {
+      debugPrint('❌ Error getting active delivery: $e');
+      debugPrint(stackTrace.toString());
+      state = state.copyWith(
+          isLoading: false, error: e.toString(), hasActiveJobCheck: true);
+    }
   }
 
-  // Accept job via API
+  // ==================== ACCEPT JOB ====================
+
   Future<void> acceptJob(String offerId) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await ApiService.initialize();
 
-      // CRITICAL FIX: Use correct endpoint format matching PHP
       final response = await ApiService.post(
         ApiConstants.deliveryAccept(offerId),
         {},
@@ -166,7 +188,7 @@ class JobNotifier extends StateNotifier<JobState> {
       }
 
       final offer = state.availableOffers.firstWhere((o) => o.id == offerId);
-      final job = offer.toJob('DRIVER_001').copyWith(
+      final job = offer.toJob('CURRENT_DRIVER').copyWith(
             status: JobStatus.onWayToPickup,
             acceptedAt: DateTime.now(),
           );
@@ -179,18 +201,17 @@ class JobNotifier extends StateNotifier<JobState> {
       );
     } catch (e, stackTrace) {
       debugPrint('Error accepting job: $e');
-      debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
       rethrow;
     }
   }
 
-  // Reject job via API
+  // ==================== REJECT JOB ====================
+
   Future<void> rejectJob(String offerId) async {
     try {
       await ApiService.initialize();
 
-      // CRITICAL FIX: Use correct endpoint format matching PHP
       final response = await ApiService.post(
         ApiConstants.deliveryReject(offerId),
         {},
@@ -204,41 +225,15 @@ class JobNotifier extends StateNotifier<JobState> {
         availableOffers:
             state.availableOffers.where((o) => o.id != offerId).toList(),
       );
+      debugPrint('✅ Job $offerId rejected successfully');
     } catch (e, stackTrace) {
       debugPrint('Error rejecting job: $e');
-      debugPrint(stackTrace.toString());
       state = state.copyWith(error: e.toString());
     }
   }
 
-  // Get active delivery from API
-  Future<void> getActiveDelivery() async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      await ApiService.initialize();
+  // ==================== UPDATE STATUS ====================
 
-      final response = await ApiService.get(ApiConstants.deliveriesActive);
-
-      if (response['success'] != true) {
-        throw Exception(
-            response['message'] ?? 'Failed to fetch active delivery');
-      }
-
-      // CRITICAL FIX: PHP returns 'has_active_delivery' and 'trip'
-      if (response['has_active_delivery'] == true && response['trip'] != null) {
-        final trip = response['trip'];
-        final job = _tripToJob(trip);
-        state = state.copyWith(activeJob: job, isLoading: false);
-      } else {
-        state = state.copyWith(activeJob: null, isLoading: false);
-      }
-    } catch (e, stackTrace) {
-      debugPrint('Error getting active delivery: $e');
-      state = state.copyWith(isLoading: false, error: e.toString());
-    }
-  }
-
-  // Update job status via API
   Future<void> updateJobStatus(JobStatus newStatus, {String? reason}) async {
     if (state.activeJob == null) return;
 
@@ -247,7 +242,9 @@ class JobNotifier extends StateNotifier<JobState> {
       await ApiService.initialize();
 
       final jobId = state.activeJob!.id;
-      final statusString = _jobStatusToString(newStatus);
+      final statusString = _jobStatusToApiString(newStatus);
+
+      debugPrint('📝 Updating job $jobId to status: $statusString');
 
       final response = await ApiService.post(
         ApiConstants.deliveryUpdateStatus(jobId),
@@ -272,6 +269,7 @@ class JobNotifier extends StateNotifier<JobState> {
       );
 
       state = state.copyWith(activeJob: updatedJob, isLoading: false);
+      debugPrint('✅ Status updated to: $newStatus');
     } catch (e, stackTrace) {
       debugPrint('Error updating job status: $e');
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -279,7 +277,8 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Complete job with POD via API
+  // ==================== COMPLETE JOB ====================
+
   Future<void> completeJob({
     required int tripId,
     required List<String> photos,
@@ -334,6 +333,7 @@ class JobNotifier extends StateNotifier<JobState> {
           isLoading: false,
         );
       }
+      debugPrint('✅ Job completed successfully');
     } catch (e, stackTrace) {
       debugPrint('Error completing job: $e');
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -341,7 +341,8 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Cancel job via API
+  // ==================== CANCEL JOB ====================
+
   Future<void> cancelJob(String reason) async {
     if (state.activeJob == null) return;
 
@@ -379,9 +380,9 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Fetch job history
+  // ==================== JOB HISTORY ====================
+
   Future<void> fetchJobHistory() async {
-    // Prevent concurrent calls
     if (state.isLoading) return;
 
     state = state.copyWith(isLoading: true, clearError: true);
@@ -390,14 +391,12 @@ class JobNotifier extends StateNotifier<JobState> {
       await ApiService.initialize();
 
       final response = await ApiService.get(ApiConstants.deliveriesHistory);
-
       debugPrint('📜 History API Response: $response');
 
       if (response['success'] != true) {
         throw Exception(response['message'] ?? 'Failed to fetch history');
       }
 
-      // Extract data array - handle different possible structures
       List<dynamic> tripsData;
       if (response['data'] is List) {
         tripsData = response['data'];
@@ -406,19 +405,15 @@ class JobNotifier extends StateNotifier<JobState> {
       } else if (response['history'] is List) {
         tripsData = response['history'];
       } else {
-        debugPrint('⚠️ No recognized data key in response');
         tripsData = [];
       }
-
-      debugPrint('📜 Found ${tripsData.length} history items');
 
       final history = tripsData
           .map((trip) {
             try {
               return _tripToJob(trip);
-            } catch (e, stackTrace) {
+            } catch (e) {
               debugPrint('❌ Error parsing trip ${trip['id']}: $e');
-              debugPrint('Trip data: $trip');
               return null;
             }
           })
@@ -426,24 +421,116 @@ class JobNotifier extends StateNotifier<JobState> {
           .cast<Job>()
           .toList();
 
-      debugPrint('✅ Successfully parsed ${history.length} jobs');
       state = state.copyWith(jobHistory: history, isLoading: false);
     } catch (e, stackTrace) {
       debugPrint('❌ Error in fetchJobHistory: $e');
-      debugPrint(stackTrace.toString());
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 
-  // Helper: Convert API trip to Job model
+  // ==================== GET POD ====================
+
+  Future<Map<String, dynamic>?> fetchPodDetails(int tripId) async {
+    try {
+      await ApiService.initialize();
+      final response = await ApiService.get(
+        ApiConstants.deliveryGetPod(tripId.toString()),
+      );
+
+      if (response['success'] != true) {
+        throw Exception(response['message'] ?? 'Failed to fetch POD');
+      }
+
+      return response;
+    } catch (e) {
+      debugPrint('Error fetching POD: $e');
+      return null;
+    }
+  }
+
+  // ==================== HELPERS ====================
+
+  // FIXED: Better null safety and error handling
   Job _tripToJob(dynamic trip) {
-    // CRITICAL FIX: Handle both snake_case and camelCase from PHP
+    debugPrint(
+        '📝 Parsing trip ID: ${trip['id']} with status: ${trip['status']}');
+
+    // Extract customer data safely
+    dynamic customerData = trip['customer'];
+    String customerName = 'Customer';
+    String customerPhone = '';
+
+    if (customerData is Map) {
+      customerName = customerData['name'] ??
+          trip['customer_name'] ??
+          trip['customerName'] ??
+          'Customer';
+      customerPhone = customerData['phone'] ??
+          customerData['whatsapp_number'] ??
+          trip['customer_phone'] ??
+          trip['customerPhone'] ??
+          '';
+    } else {
+      customerName =
+          trip['customer_name'] ?? trip['customerName'] ?? 'Customer';
+      customerPhone = trip['customer_phone'] ?? trip['customerPhone'] ?? '';
+    }
+
+    // Parse dates safely
+    DateTime? acceptedAt;
+    DateTime? pickedUpAt;
+    DateTime? deliveredAt;
+
+    try {
+      acceptedAt = trip['accepted_at'] != null
+          ? DateTime.parse(trip['accepted_at'].toString())
+          : null;
+    } catch (e) {
+      debugPrint('⚠️ Error parsing accepted_at: $e');
+    }
+
+    try {
+      pickedUpAt = trip['picked_up_at'] != null
+          ? DateTime.parse(trip['picked_up_at'].toString())
+          : null;
+    } catch (e) {
+      debugPrint('⚠️ Error parsing picked_up_at: $e');
+    }
+
+    try {
+      deliveredAt = trip['completed_at'] != null
+          ? DateTime.parse(trip['completed_at'].toString())
+          : trip['delivered_at'] != null
+              ? DateTime.parse(trip['delivered_at'].toString())
+              : null;
+    } catch (e) {
+      debugPrint('⚠️ Error parsing completed/delivered_at: $e');
+    }
+
+    // Parse created_at safely
+    DateTime createdAt;
+    try {
+      createdAt = trip['created_at'] != null
+          ? DateTime.parse(trip['created_at'].toString())
+          : trip['createdAt'] != null
+              ? DateTime.parse(trip['createdAt'].toString())
+              : DateTime.now();
+    } catch (e) {
+      debugPrint('⚠️ Error parsing created_at: $e, using now()');
+      createdAt = DateTime.now();
+    }
+
+    // FIXED: Parse vehicle type from nested object if available
+    String? vehicleTypeStr = trip['vehicle_type'] ?? trip['vehicleType'];
+    if (vehicleTypeStr == null && trip['vehicle'] is Map) {
+      vehicleTypeStr = trip['vehicle']['type'];
+    }
+
     return Job(
-      id: trip['id'].toString(),
+      id: trip['id']?.toString() ?? '',
       driverId:
           trip['driver_id']?.toString() ?? trip['driverId']?.toString() ?? '',
-      vehicleType:
-          _parseVehicleType(trip['vehicle_type'] ?? trip['vehicleType']),
+      vehicleType: _parseVehicleType(vehicleTypeStr),
       pickupAddress: trip['origin_address'] ??
           trip['origin_url'] ??
           trip['pickupAddress'] ??
@@ -462,30 +549,24 @@ class JobNotifier extends StateNotifier<JobState> {
       deliveryLng: _toDouble(trip['destination_lng'] ??
           trip['destinationLng'] ??
           trip['deliveryLng']),
-      customerName: trip['customer']?['name'] ??
-          trip['customer_name'] ??
-          trip['customerName'] ??
-          'Customer',
-      customerPhone: trip['customer']?['phone'] ??
-          trip['customer_phone'] ??
-          trip['customerPhone'] ??
-          '',
+      customerName: customerName,
+      customerPhone: customerPhone,
       weight: _toDouble(trip['weight']),
       cargoType: trip['cargo_type'] ?? trip['cargoType'],
-      createdAt: trip['created_at'] != null
-          ? DateTime.parse(trip['created_at'])
-          : trip['createdAt'] != null
-              ? DateTime.parse(trip['createdAt'])
-              : DateTime.now(),
+      createdAt: createdAt,
       status: _parseTripStatus(trip['status']),
       distance: _toDouble(trip['distance']),
-      fareTotal:
-          _toDouble(trip['fare_total'] ?? trip['fareTotal'] ?? trip['price']),
+      fareTotal: _toDouble(trip['fare_total'] ??
+          trip['fareTotal'] ??
+          trip['price'] ??
+          trip['estimated_fare']),
       commission: _toDouble(trip['commission']),
+      acceptedAt: acceptedAt,
+      pickedUpAt: pickedUpAt,
+      deliveredAt: deliveredAt,
     );
   }
 
-  // Helper: Parse vehicle type
   VehicleType _parseVehicleType(String? type) {
     switch (type?.toLowerCase()) {
       case 'motorcycle':
@@ -508,30 +589,37 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Helper: Parse trip status to JobStatus
+  // FIXED: Proper status mapping - in_progress now maps to enRouteToDelivery
   JobStatus _parseTripStatus(String? status) {
-    switch (status?.toLowerCase()) {
+    final normalizedStatus = status?.toLowerCase().trim() ?? '';
+    debugPrint('🎨 Parsing status: "$normalizedStatus"');
+
+    switch (normalizedStatus) {
       case 'accepted':
         return JobStatus.onWayToPickup;
       case 'driver_arrived':
       case 'arrived_at_pickup':
         return JobStatus.arrivedAtPickup;
       case 'picked_up':
+        return JobStatus.cargoPickedUp;
       case 'in_progress':
       case 'en_route':
-        return JobStatus.cargoPickedUp;
+      case 'enroute':
+        return JobStatus.enRouteToDelivery;
       case 'completed':
       case 'delivered':
         return JobStatus.delivered;
       case 'cancelled':
         return JobStatus.cancelled;
       default:
+        debugPrint(
+            '⚠️ Unknown status: "$normalizedStatus", defaulting to onWayToPickup');
         return JobStatus.onWayToPickup;
     }
   }
 
-  // Helper: Convert JobStatus to API string
-  String _jobStatusToString(JobStatus status) {
+  // FIXED: Updated API mapping to match new status flow
+  String _jobStatusToApiString(JobStatus status) {
     switch (status) {
       case JobStatus.onWayToPickup:
         return 'driver_arrived';
@@ -548,5 +636,13 @@ class JobNotifier extends StateNotifier<JobState> {
       default:
         return 'in_progress';
     }
+  }
+
+  double _toDouble(dynamic value) {
+    if (value == null) return 0.0;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value) ?? 0.0;
+    return 0.0;
   }
 }
