@@ -7,45 +7,84 @@ import 'package:intl/intl.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_config.dart';
 import '../../providers/driver_provider.dart';
+import '../../providers/earnings_provider.dart';
 import '../notifications/notification_screen.dart';
 import '../../providers/job_provider.dart';
 import '../../widgets/custom/availability_toggle.dart';
 import '../jobs/active_job_screen.dart';
 import '../profile/profile_screen.dart';
-import '../../data/models/job_model.dart'; // Add this import for Job type
+import '../../data/models/job_model.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Load all necessary data
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(driverProvider.notifier).fetchProfile();
+      ref.read(earningsProvider.notifier).loadEarnings();
+      ref.read(jobProvider.notifier).getActiveDelivery();
+      ref.read(jobProvider.notifier).fetchJobHistory();
+      // Fetch today's stats from driver
+      ref.read(driverProvider.notifier).fetchStats();
+    });
+  }
+
+  Future<void> _onRefresh() async {
+    await Future.wait([
+      ref.read(driverProvider.notifier).fetchProfile(),
+      ref.read(earningsProvider.notifier).refreshEarnings(),
+      ref.read(jobProvider.notifier).getActiveDelivery(),
+      ref.read(jobProvider.notifier).fetchJobHistory(),
+      ref.read(driverProvider.notifier).fetchStats(),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final driverState = ref.watch(driverProvider);
+    final earningsState = ref.watch(earningsProvider);
     final jobState = ref.watch(jobProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.light, // Uses #F2F4F5 from brand palette
+      backgroundColor: AppColors.light,
       body: SafeArea(
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(child: _buildHeader(context, driverState)),
-            SliverToBoxAdapter(child: const AvailabilityToggle()),
-            if (jobState.activeJob != null)
+        child: RefreshIndicator(
+          onRefresh: _onRefresh,
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _buildHeader(context, driverState)),
+              SliverToBoxAdapter(child: const AvailabilityToggle()),
+              if (jobState.activeJob != null)
+                SliverToBoxAdapter(
+                  child: _buildActiveJobCard(context, jobState.activeJob!),
+                ),
               SliverToBoxAdapter(
-                child: _buildActiveJobCard(context, jobState.activeJob!),
+                child: _buildQuickStats(
+                  earningsState: earningsState,
+                  driverState: driverState,
+                ),
               ),
-            SliverToBoxAdapter(child: _buildQuickStats(driverState)),
-            SliverToBoxAdapter(
-              child: _buildRecentActivity(jobState.jobHistory),
-            ),
-            const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
-          ],
+              SliverToBoxAdapter(
+                child: _buildRecentActivity(jobState.jobHistory),
+              ),
+              const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, dynamic state) {
+  Widget _buildHeader(BuildContext context, DriverState state) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
       child: Row(
@@ -60,8 +99,7 @@ class HomeScreen extends ConsumerWidget {
               height: 56,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border:
-                    Border.all(color: AppColors.brandBlue, width: 2), // UPDATED
+                border: Border.all(color: AppColors.brandBlue, width: 2),
                 image: DecorationImage(
                   image: CachedNetworkImageProvider(
                     state.profile?.photoUrl ?? 'https://i.pravatar.cc/300',
@@ -80,19 +118,19 @@ class HomeScreen extends ConsumerWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppColors.brandBlue.withOpacity(0.12), // UPDATED
+                    color: AppColors.brandBlue.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(Icons.local_shipping,
-                          size: 12, color: AppColors.brandBlue), // UPDATED
+                          size: 12, color: AppColors.brandBlue),
                       const SizedBox(width: 4),
                       Text(
                         'CARGO',
                         style: GoogleFonts.inter(
-                          color: AppColors.brandBlue, // UPDATED
+                          color: AppColors.brandBlue,
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.5,
@@ -159,7 +197,23 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildQuickStats(dynamic state) {
+  /// FIXED: Use stats from API for trips and online time
+  Widget _buildQuickStats({
+    required EarningsState earningsState,
+    required DriverState driverState,
+  }) {
+    // Earnings from earningsProvider
+    final earnings = earningsState.todayEarnings;
+
+    // FIXED: Use stats from API instead of calculating
+    final trips = driverState.stats?.totalTrips ?? 0;
+
+    // FIXED: Use onlineMinutes from stats (more accurate)
+    final onlineMinutes = driverState.stats?.onlineMinutes ?? 0;
+
+    // Format time display
+    final timeDisplay = _formatMinutes(onlineMinutes);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: Column(
@@ -179,16 +233,22 @@ class HomeScreen extends ConsumerWidget {
               return Row(
                 children: [
                   Expanded(
-                      child: _buildStatCard('Earnings', '\Bs145.50',
-                          Icons.account_balance_wallet, AppColors.brandBlue)),
+                    child: _buildStatCard(
+                        'Earnings',
+                        'Bs${earnings.toStringAsFixed(2)}',
+                        Icons.account_balance_wallet,
+                        AppColors.brandBlue),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                      child: _buildStatCard('Trips', '5', Icons.local_shipping,
-                          AppColors.brandBlue)), // UPDATED
+                    child: _buildStatCard('Trips', trips.toString(),
+                        Icons.local_shipping, AppColors.brandBlue),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                      child: _buildStatCard('Online', '4h 30m',
-                          Icons.access_time, AppColors.brandYellow)), // UPDATED
+                    child: _buildStatCard('Online', timeDisplay,
+                        Icons.access_time, AppColors.brandYellow),
+                  ),
                 ],
               );
             },
@@ -196,6 +256,22 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Format minutes to "Xh Ym" or "Ym"
+  String _formatMinutes(int totalMinutes) {
+    if (totalMinutes <= 0) return '0m';
+
+    final h = totalMinutes ~/ 60;
+    final m = totalMinutes % 60;
+
+    if (h > 0 && m > 0) {
+      return '${h}h ${m}m';
+    } else if (h > 0) {
+      return '${h}h';
+    } else {
+      return '${m}m';
+    }
   }
 
   Widget _buildStatCard(
@@ -259,10 +335,11 @@ class HomeScreen extends ConsumerWidget {
               ),
               TextButton(
                 onPressed: () {},
-                child: Text('View All',
-                    style: GoogleFonts.inter(
-                        color: AppColors.brandBlue, // UPDATED
-                        fontWeight: FontWeight.w600)),
+                child: Text(
+                  'View All',
+                  style: GoogleFonts.inter(
+                      color: AppColors.brandBlue, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
@@ -381,7 +458,7 @@ class HomeScreen extends ConsumerWidget {
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-                color: AppColors.brandBlue.withOpacity(0.08), // UPDATED
+                color: AppColors.brandBlue.withOpacity(0.08),
                 blurRadius: 25,
                 offset: const Offset(0, 10)),
           ],
@@ -394,14 +471,15 @@ class HomeScreen extends ConsumerWidget {
                 Row(
                   children: [
                     const CircleAvatar(
-                        radius: 4,
-                        backgroundColor: AppColors.brandYellow), // UPDATED
+                        radius: 4, backgroundColor: AppColors.brandYellow),
                     const SizedBox(width: 8),
-                    Text('Active Job',
-                        style: GoogleFonts.inter(
-                            color: AppColors.brandYellow, // UPDATED
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12)),
+                    Text(
+                      'Active Job',
+                      style: GoogleFonts.inter(
+                          color: AppColors.brandYellow,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12),
+                    ),
                   ],
                 ),
                 const Icon(Icons.arrow_forward_ios,
@@ -415,14 +493,16 @@ class HomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(job.id,
-                          style: GoogleFonts.inter(
-                              fontWeight: FontWeight.bold, fontSize: 17)),
-                      // Using the formattedDistance getter from Job model
                       Text(
-                          '${job.formattedDistance} • ${job.weight?.toStringAsFixed(0) ?? '--'}kg',
-                          style: GoogleFonts.inter(
-                              color: Colors.grey[500], fontSize: 13)),
+                        job.id,
+                        style: GoogleFonts.inter(
+                            fontWeight: FontWeight.bold, fontSize: 17),
+                      ),
+                      Text(
+                        '${job.formattedDistance} • ${job.weight?.toStringAsFixed(0) ?? '--'}kg',
+                        style: GoogleFonts.inter(
+                            color: Colors.grey[500], fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
@@ -430,9 +510,10 @@ class HomeScreen extends ConsumerWidget {
                   child: Text(
                     '${job.fareTotal} ${AppConfig.currency}',
                     style: GoogleFonts.inter(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.brandBlue),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.brandBlue,
+                    ),
                   ),
                 ),
               ],

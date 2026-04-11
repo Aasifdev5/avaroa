@@ -63,13 +63,14 @@ class DriverProfile {
   }
 }
 
-/// Stats model matching Laravel backend response
+/// Stats model matching Laravel backend response - FIXED with onlineMinutes
 class DriverStats {
   final double score;
   final double acceptanceRate;
   final int penalties;
   final int totalTrips;
   final double onlineHoursToday;
+  final int onlineMinutes; // ADDED
   final double utilizationRate;
 
   DriverStats({
@@ -78,6 +79,7 @@ class DriverStats {
     this.penalties = 0,
     this.totalTrips = 0,
     this.onlineHoursToday = 0.0,
+    this.onlineMinutes = 0, // ADDED
     this.utilizationRate = 0.0,
   });
 
@@ -88,6 +90,7 @@ class DriverStats {
       penalties: json['penalties'] ?? 0,
       totalTrips: json['totalTrips'] ?? 0,
       onlineHoursToday: (json['onlineHoursToday'] ?? 0.0).toDouble(),
+      onlineMinutes: json['onlineMinutes'] ?? 0, // ADDED
       utilizationRate: (json['utilizationRate'] ?? 0.0).toDouble(),
     );
   }
@@ -366,7 +369,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Go online using dedicated endpoint
-  /// Gets current GPS location, updates to server, then fetches stats
   Future<bool> goOnline() async {
     try {
       // First get current GPS location
@@ -409,7 +411,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Go offline using dedicated endpoint
-  /// Also fetches stats and location after going offline
   Future<bool> goOffline() async {
     try {
       final response = await ApiService.post(ApiConstants.driverOffline, {});
@@ -522,7 +523,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
     return false;
   }
 
-  /// Get driver stats (GET endpoint)
+  /// Get driver stats (GET endpoint) - FIXED
   Future<void> fetchStats() async {
     try {
       final response = await ApiService.get(ApiConstants.driverStats);
@@ -583,7 +584,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Start location tracking when driver is online
-  /// Call this when going online to track location periodically
   void startLocationTracking() {
     // Update location every 30 seconds when online
     Future.delayed(const Duration(seconds: 30), () async {
