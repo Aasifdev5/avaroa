@@ -6,6 +6,9 @@ import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/wallet_provider.dart';
+import 'providers/earnings_provider.dart';
+import 'providers/job_provider.dart';
+import 'providers/driver_provider.dart'; // ADD THIS - was missing
 import 'providers/settings_provider.dart';
 import 'screens/splash/splash_screen.dart';
 import 'services/api_service.dart';
@@ -19,18 +22,6 @@ void main() async {
     debugPrint('✅ ApiService initialized in main.dart');
   } catch (e) {
     debugPrint('❌ Failed to initialize ApiService: $e');
-    // Continue anyway - will retry on splash screen
-  }
-
-  // CRITICAL FIX: Pre-load wallet if authenticated (but don't block on error)
-  try {
-    if (await ApiService.isAuthenticated()) {
-      debugPrint('🔐 User is authenticated, pre-loading wallet...');
-      // Note: We use read here, not watch, to avoid ProviderScope issues
-      // Wallet will be properly loaded via provider in SplashScreen
-    }
-  } catch (e) {
-    debugPrint('⚠️ Could not check auth state: $e');
   }
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -58,25 +49,43 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
-    _verifyAuthState();
+    _initializeApp();
   }
 
-  Future<void> _verifyAuthState() async {
+  /// DIRECT LOAD: Initialize auth and pre-fetch all critical data including job history
+  Future<void> _initializeApp() async {
     try {
-      // CRITICAL FIX: Ensure ApiService is initialized
-      if (!await ApiService.isAuthenticated()) {
+      // Step 1: Check auth
+      final isAuth = await ApiService.isAuthenticated();
+      if (!isAuth) {
         debugPrint('🔐 No auth token found');
-      } else {
-        debugPrint('🔐 Auth token exists');
+        setState(() => _isInitializing = false);
+        return;
       }
 
+      debugPrint('🔐 Auth token exists - Pre-loading critical data...');
+
+      // Step 2: PRE-FETCH ALL CRITICAL DATA in parallel
+      // This ensures data is loaded BEFORE HomeScreen builds
+      await Future.wait<void>([
+        ref.read(jobProvider.notifier).fetchJobHistory(),
+        ref.read(jobProvider.notifier).getActiveDelivery(),
+        ref.read(jobProvider.notifier).fetchAvailableJobs(),
+        ref.read(driverProvider.notifier).fetchProfile(),
+        ref.read(earningsProvider.notifier).loadEarnings(),
+        ref
+            .read(walletProvider.notifier)
+            .fetchWallet(), // FIXED: was loadWallet()
+      ]);
+
+      debugPrint(
+          '✅ All critical data pre-loaded (jobs, history, active, available)');
+
       if (mounted) {
-        setState(() {
-          _isInitializing = false;
-        });
+        setState(() => _isInitializing = false);
       }
     } catch (e) {
-      debugPrint('❌ Error verifying auth state: $e');
+      debugPrint('❌ Error in _initializeApp: $e');
       if (mounted) {
         setState(() {
           _isInitializing = false;
@@ -88,7 +97,7 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    // Show initialization loading
+    // Show initialization loading (covers data pre-fetching)
     if (_isInitializing) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -106,7 +115,7 @@ class _MyAppState extends ConsumerState<MyApp> {
                   CircularProgressIndicator(color: AppColors.white),
                   SizedBox(height: 16),
                   Text(
-                    'Inicializando...',
+                    'Loading your data...',
                     style: TextStyle(
                       color: AppColors.white,
                       fontSize: 14,
@@ -120,7 +129,6 @@ class _MyAppState extends ConsumerState<MyApp> {
       );
     }
 
-    // Show error if initialization failed
     if (_initError != null) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -167,7 +175,7 @@ class _MyAppState extends ConsumerState<MyApp> {
                           _isInitializing = true;
                           _initError = null;
                         });
-                        _verifyAuthState();
+                        _initializeApp();
                       },
                       icon: const Icon(Icons.refresh),
                       label: const Text('Reintentar'),
@@ -185,10 +193,8 @@ class _MyAppState extends ConsumerState<MyApp> {
       );
     }
 
-    // Use ref.watch for settings
     final settings = ref.watch(settingsProvider);
 
-    // Show loading while settings are loading
     if (settings.isLoading) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
