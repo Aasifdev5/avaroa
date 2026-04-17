@@ -8,6 +8,7 @@ import '../../core/enums/app_enums.dart';
 import '../../data/models/job_model.dart';
 import '../../providers/driver_provider.dart';
 import '../../providers/job_provider.dart';
+import '../../services/reverb_service.dart';
 import '../../widgets/custom/job_request_card.dart';
 import 'active_job_screen.dart';
 
@@ -77,13 +78,230 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
           ),
         ],
       ),
-      body: TabBarView(
-        controller: _tabController,
+      body: Stack(
         children: [
-          _buildAvailableJobsTab(context, ref, jobState, driverState),
-          _buildJobHistory(context, ref, jobState),
+          TabBarView(
+            controller: _tabController,
+            children: [
+              _buildAvailableJobsTab(context, ref, jobState, driverState),
+              _buildJobHistory(context, ref, jobState),
+            ],
+          ),
+          // WebSocket Status Indicator
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: jobState.isWebSocketConnected
+                    ? AppColors.success
+                    : AppColors.danger,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    jobState.isWebSocketConnected ? Icons.wifi : Icons.wifi_off,
+                    color: AppColors.white,
+                    size: 14,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    jobState.isWebSocketConnected ? 'Live' : 'Offline',
+                    style: GoogleFonts.inter(
+                      color: AppColors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showWebSocketDebugDialog(context, ref),
+        icon: const Icon(Icons.wifi),
+        label: const Text('WS Status'),
+        backgroundColor: AppColors.brandBlue,
+      ),
+    );
+  }
+
+  Future<void> _showWebSocketDebugDialog(
+      BuildContext context, WidgetRef ref) async {
+    final jobNotifier = ref.read(jobProvider.notifier);
+    final reverb = ReverbService();
+
+    // Get fresh diagnostics
+    final diagnostics = reverb.getDiagnostics();
+    final jobState = ref.read(jobProvider);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              reverb.isConnected ? Icons.wifi : Icons.wifi_off,
+              color: reverb.isConnected ? AppColors.success : AppColors.danger,
+            ),
+            const SizedBox(width: 8),
+            Text('WebSocket Status'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildDebugInfoTile(
+                'Connection Status',
+                reverb.isConnected ? 'Connected' : 'Disconnected',
+                reverb.isConnected ? AppColors.success : AppColors.danger,
+              ),
+              const SizedBox(height: 8),
+              _buildDebugInfoTile(
+                'Socket ID',
+                reverb.socketId ?? 'Not assigned',
+                null,
+              ),
+              const SizedBox(height: 8),
+              _buildDebugInfoTile(
+                'Status',
+                diagnostics['status'].toString(),
+                null,
+              ),
+              const SizedBox(height: 8),
+              _buildDebugInfoTile(
+                'Reconnect Attempts',
+                diagnostics['reconnectAttempts'].toString(),
+                null,
+              ),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 8),
+              Text(
+                'Subscribed Channels:',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: (diagnostics['subscribedChannels'] as List)
+                      .map((channel) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(
+                              '• $channel',
+                              style: GoogleFonts.inter(fontSize: 12),
+                            ),
+                          ))
+                      .toList(),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 8),
+              Text(
+                'App State:',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 4),
+              _buildDebugInfoTile(
+                'Active Job',
+                jobState.activeJob != null
+                    ? 'Yes (ID: ${jobState.activeJob!.id})'
+                    : 'No',
+                null,
+              ),
+              const SizedBox(height: 4),
+              _buildDebugInfoTile(
+                'Available Offers',
+                jobState.availableOffers.length.toString(),
+                null,
+              ),
+              const SizedBox(height: 4),
+              _buildDebugInfoTile(
+                'History Items',
+                jobState.jobHistory.length.toString(),
+                null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              // Force reconnect
+              final driverId = ref.read(driverProvider.notifier).getDriverId();
+              if (driverId != null) {
+                jobNotifier.initializeWebSocket(driverId);
+              }
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Attempting to reconnect WebSocket...'),
+                  backgroundColor: AppColors.brandBlue,
+                ),
+              );
+            },
+            child: const Text('Reconnect'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDebugInfoTile(String label, String value, Color? valueColor) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 120,
+          child: Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              color: AppColors.surface,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: valueColor ?? AppColors.dark,
+            ),
+          ),
+        ),
+      ],
     );
   }
 

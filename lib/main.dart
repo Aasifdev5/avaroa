@@ -2,13 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/earnings_provider.dart';
 import 'providers/job_provider.dart';
-import 'providers/driver_provider.dart'; // ADD THIS - was missing
+import 'providers/driver_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/splash/splash_screen.dart';
 import 'services/api_service.dart';
@@ -16,10 +17,9 @@ import 'services/api_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // CRITICAL FIX: Initialize ApiService first to preload auth token
   try {
     await ApiService.initialize();
-    debugPrint('✅ ApiService initialized in main.dart');
+    debugPrint('✅ ApiService initialized');
   } catch (e) {
     debugPrint('❌ Failed to initialize ApiService: $e');
   }
@@ -52,10 +52,8 @@ class _MyAppState extends ConsumerState<MyApp> {
     _initializeApp();
   }
 
-  /// DIRECT LOAD: Initialize auth and pre-fetch all critical data including job history
   Future<void> _initializeApp() async {
     try {
-      // Step 1: Check auth
       final isAuth = await ApiService.isAuthenticated();
       if (!isAuth) {
         debugPrint('🔐 No auth token found');
@@ -63,23 +61,29 @@ class _MyAppState extends ConsumerState<MyApp> {
         return;
       }
 
-      debugPrint('🔐 Auth token exists - Pre-loading critical data...');
+      debugPrint('🔐 Auth token exists - Pre-loading data...');
 
-      // Step 2: PRE-FETCH ALL CRITICAL DATA in parallel
-      // This ensures data is loaded BEFORE HomeScreen builds
+      await ref.read(driverProvider.notifier).fetchProfile();
+
+      final driverState = ref.read(driverProvider);
+      final driverId = driverState.profile?.id;
+
       await Future.wait<void>([
         ref.read(jobProvider.notifier).fetchJobHistory(),
         ref.read(jobProvider.notifier).getActiveDelivery(),
         ref.read(jobProvider.notifier).fetchAvailableJobs(),
-        ref.read(driverProvider.notifier).fetchProfile(),
         ref.read(earningsProvider.notifier).loadEarnings(),
-        ref
-            .read(walletProvider.notifier)
-            .fetchWallet(), // FIXED: was loadWallet()
+        ref.read(walletProvider.notifier).fetchWallet(),
       ]);
 
-      debugPrint(
-          '✅ All critical data pre-loaded (jobs, history, active, available)');
+      if (driverId != null) {
+        debugPrint('🔌 Initializing WebSocket for driver: $driverId');
+        ref.read(jobProvider.notifier).initializeWebSocket(driverId);
+      } else {
+        debugPrint('⚠️ No driver ID found, skipping WebSocket init');
+      }
+
+      debugPrint('✅ App initialized successfully');
 
       if (mounted) {
         setState(() => _isInitializing = false);
@@ -97,7 +101,6 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    // Show initialization loading (covers data pre-fetching)
     if (_isInitializing) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -116,10 +119,7 @@ class _MyAppState extends ConsumerState<MyApp> {
                   SizedBox(height: 16),
                   Text(
                     'Loading your data...',
-                    style: TextStyle(
-                      color: AppColors.white,
-                      fontSize: 14,
-                    ),
+                    style: TextStyle(color: AppColors.white, fontSize: 14),
                   ),
                 ],
               ),
@@ -145,15 +145,12 @@ class _MyAppState extends ConsumerState<MyApp> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
-                      Icons.error_outline,
-                      color: AppColors.white,
-                      size: 64,
-                    ),
+                    const Icon(Icons.error_outline,
+                        color: AppColors.white, size: 64),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       'Error de inicialización',
-                      style: TextStyle(
+                      style: GoogleFonts.inter(
                         color: AppColors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -162,10 +159,8 @@ class _MyAppState extends ConsumerState<MyApp> {
                     const SizedBox(height: 8),
                     Text(
                       _initError!,
-                      style: const TextStyle(
-                        color: AppColors.white,
-                        fontSize: 14,
-                      ),
+                      style:
+                          const TextStyle(color: AppColors.white, fontSize: 14),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),

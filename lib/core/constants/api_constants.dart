@@ -1,6 +1,36 @@
-// lib/core/constants/api_constants.dart
 class ApiConstants {
   static const String baseUrl = 'https://deliveryavaroa.info/api';
+
+  // ==================== WEBSOCKET CONFIGURATION (UPDATED) ====================
+
+  /// WebSocket Host - Must match your domain
+  static const String websocketHost = 'deliveryavaroa.info';
+
+  /// WebSocket Port - 443 for WSS (SSL/HTTPS)
+  static const int websocketPort = 443;
+
+  /// WebSocket App Key - From REVERB_APP_KEY
+  static const String websocketKey = 'i9lcnrvujqjbvvmv6cyn';
+
+  /// WebSocket App ID - From REVERB_APP_ID
+  static const String websocketAppId = '333742';
+
+  /// WebSocket Protocol - wss for HTTPS, ws for HTTP
+  static String get _wsScheme => 'wss'; // Always wss for production SSL
+
+  /// Full WebSocket URL with proper path
+  /// Format: wss://deliveryavaroa.info:443/app/i9lcnrvujqjbvvmv6cyn
+  static String get websocketUrl {
+    return 'wss://$websocketHost/app/$websocketKey';
+  }
+
+  /// Alternative WebSocket URL without port (for standard 443)
+  static String get websocketUrlAlt {
+    return '$_wsScheme://$websocketHost/app/$websocketKey';
+  }
+
+  // Auth endpoint for private channel authentication
+  static const String broadcastingAuth = '/broadcasting/auth';
 
   // Auth
   static const String login = '/auth/login';
@@ -23,16 +53,15 @@ class ApiConstants {
 
   // Driver Profile
   static const String driverProfile = '/driver/profile';
-  static const String driverUpdateProfile = '/driver/profile'; // PUT/POST
+  static const String driverUpdateProfile = '/driver/profile';
   static const String driverAvailability = '/driver/availability';
   static const String driverStats = '/driver/stats';
   static const String driverOnline = '/driver/online';
   static const String driverOffline = '/driver/offline';
 
-  // Location - Separate endpoints for GET and POST
-  static const String driverUpdateLocation = '/driver/location'; // POST
-  static const String driverGetLocation = '/driver/location'; // GET
-
+  // Location
+  static const String driverUpdateLocation = '/driver/location';
+  static const String driverGetLocation = '/driver/location';
   static const String driverStatus = '/driver/status';
 
   // Documents

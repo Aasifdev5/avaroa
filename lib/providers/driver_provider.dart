@@ -8,6 +8,7 @@ import '../core/utils/file_picker_helper.dart';
 import '../core/enums/app_enums.dart';
 
 class DriverProfile {
+  final int? id;
   final String fullName;
   final String email;
   final String phone;
@@ -21,6 +22,7 @@ class DriverProfile {
   final String status;
 
   DriverProfile({
+    this.id,
     required this.fullName,
     required this.email,
     required this.phone,
@@ -35,6 +37,7 @@ class DriverProfile {
   });
 
   DriverProfile copyWith({
+    int? id,
     String? fullName,
     String? email,
     String? phone,
@@ -48,6 +51,7 @@ class DriverProfile {
     String? status,
   }) {
     return DriverProfile(
+      id: id ?? this.id,
       fullName: fullName ?? this.fullName,
       email: email ?? this.email,
       phone: phone ?? this.phone,
@@ -70,7 +74,7 @@ class DriverStats {
   final int penalties;
   final int totalTrips;
   final double onlineHoursToday;
-  final int onlineMinutes; // ADDED
+  final int onlineMinutes;
   final double utilizationRate;
 
   DriverStats({
@@ -79,7 +83,7 @@ class DriverStats {
     this.penalties = 0,
     this.totalTrips = 0,
     this.onlineHoursToday = 0.0,
-    this.onlineMinutes = 0, // ADDED
+    this.onlineMinutes = 0,
     this.utilizationRate = 0.0,
   });
 
@@ -90,7 +94,7 @@ class DriverStats {
       penalties: json['penalties'] ?? 0,
       totalTrips: json['totalTrips'] ?? 0,
       onlineHoursToday: (json['onlineHoursToday'] ?? 0.0).toDouble(),
-      onlineMinutes: json['onlineMinutes'] ?? 0, // ADDED
+      onlineMinutes: json['onlineMinutes'] ?? 0,
       utilizationRate: (json['utilizationRate'] ?? 0.0).toDouble(),
     );
   }
@@ -128,6 +132,9 @@ class DriverState {
   final String? error;
   final PickedFile? pendingPhoto;
   final DriverStatus status;
+
+  // Add this getter for backward compatibility
+  DriverProfile? get driver => profile;
 
   DriverState({
     this.profile,
@@ -177,6 +184,13 @@ class DriverNotifier extends StateNotifier<DriverState> {
         final data = response['data'];
         final profileData = data['profile'];
 
+        // Parse driver ID from various possible field names
+        final int? driverId = data['id'] ??
+            data['driver_id'] ??
+            profileData['id'] ??
+            profileData['driver_id'] ??
+            profileData['user_id'];
+
         final String statusStr = data['status'] ?? 'offline';
         final bool isOnline = data['isOnline'] ?? false;
 
@@ -188,6 +202,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(
           isLoading: false,
           profile: DriverProfile(
+            id: driverId,
             fullName: profileData['fullName'] ?? '',
             email: profileData['email'] ?? '',
             phone: profileData['phone'] ?? '',
@@ -371,12 +386,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
   /// Go online using dedicated endpoint
   Future<bool> goOnline() async {
     try {
-      // First get current GPS location
       debugPrint('📍 Getting current location before going online...');
       final position = await _getCurrentPosition();
 
       if (position != null) {
-        // Update location to server first
         debugPrint(
             '📍 Updating location to server: ${position.latitude}, ${position.longitude}');
         await updateLocation(position.latitude, position.longitude);
@@ -385,7 +398,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
             '⚠️ Could not get current location, proceeding without location update');
       }
 
-      // Then go online
       final response = await ApiService.post(ApiConstants.driverOnline, {});
       if (response['success'] == true) {
         final data = response['data'];
@@ -398,7 +410,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
           status: DriverStatus.online,
         );
 
-        // Fetch stats and location from server
         await _fetchStatsAndLocation();
 
         return true;
@@ -425,7 +436,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
           status: DriverStatus.offline,
         );
 
-        // Fetch stats and location after going offline
         await _fetchStatsAndLocation();
 
         return true;
@@ -440,14 +450,12 @@ class DriverNotifier extends StateNotifier<DriverState> {
   /// Private method to get current GPS position
   Future<Position?> _getCurrentPosition() async {
     try {
-      // Check if location services are enabled
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         debugPrint('❌ Location services are disabled');
         return null;
       }
 
-      // Check permission
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -462,7 +470,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
         return null;
       }
 
-      // Get current position with high accuracy
       final Position position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
       );
@@ -496,7 +503,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
 
       if (response['success'] == true) {
-        // Update local state with new location
         state = state.copyWith(
           location: DriverLocation(
             latitude: latitude,
@@ -523,7 +529,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
     return false;
   }
 
-  /// Get driver stats (GET endpoint) - FIXED
+  /// Get driver stats (GET endpoint)
   Future<void> fetchStats() async {
     try {
       final response = await ApiService.get(ApiConstants.driverStats);
@@ -585,17 +591,20 @@ class DriverNotifier extends StateNotifier<DriverState> {
 
   /// Start location tracking when driver is online
   void startLocationTracking() {
-    // Update location every 30 seconds when online
     Future.delayed(const Duration(seconds: 30), () async {
       if (state.status == DriverStatus.online) {
         debugPrint('📍 Auto-updating location (30s interval)');
         await updateCurrentLocation();
-        // Continue tracking if still online
         if (state.status == DriverStatus.online) {
           startLocationTracking();
         }
       }
     });
+  }
+
+  /// Get driver ID - Helper method for WebSocket initialization
+  int? getDriverId() {
+    return state.profile?.id;
   }
 }
 

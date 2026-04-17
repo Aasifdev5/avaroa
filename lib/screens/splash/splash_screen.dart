@@ -11,6 +11,7 @@ import '../../services/api_service.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../auth/login_screen.dart';
 import '../main_screen.dart';
+import '../debug/websocket_test_screen.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});

@@ -18,26 +18,51 @@ class ApiService {
   }
 
   // =======================
-  // TOKEN HELPERS
+  // TOKEN HELPERS (FIXED)
   // =======================
   static Future<void> setToken(String token) async {
     await DioClient.setAuthToken(token);
+    debugPrint('🔑 Token saved via DioClient');
   }
 
   static Future<void> clearToken() async {
     await DioClient.clearAuthToken();
+    debugPrint('🗑️ Token cleared');
   }
 
   static Future<String?> getToken() async {
-    return await DioClient.isAuthenticated()
-        ? await DioClient.instance.options.headers['Authorization']
-            ?.toString()
-            .replaceFirst('Bearer ', '')
-        : null;
+    try {
+      // First try to get from DioClient's current token
+      String? token = DioClient.currentToken;
+
+      if (token != null && token.isNotEmpty) {
+        debugPrint(
+            '🔑 Token retrieved from memory: ${token.substring(0, token.length > 20 ? 20 : token.length)}...');
+        return token;
+      }
+
+      // If not in memory, check if authenticated (this will load from storage)
+      final isAuth = await DioClient.isAuthenticated();
+      if (isAuth) {
+        token = DioClient.currentToken;
+        if (token != null) {
+          debugPrint('🔑 Token loaded from storage');
+          return token;
+        }
+      }
+
+      debugPrint('⚠️ No token available');
+      return null;
+    } catch (e) {
+      debugPrint('❌ Error getting token: $e');
+      return null;
+    }
   }
 
   static Future<bool> isAuthenticated() async {
-    return await DioClient.isAuthenticated();
+    final isAuth = await DioClient.isAuthenticated();
+    debugPrint('🔐 Auth check: $isAuth');
+    return isAuth;
   }
 
   // =======================
@@ -214,7 +239,7 @@ class ApiService {
   }
 
   // =======================
-  // ERROR HANDLING (CRITICAL FIX)
+  // ERROR HANDLING
   // =======================
   static String _handleError(DioException e) {
     debugPrint('🔥 Handling DioException:');
@@ -222,7 +247,6 @@ class ApiService {
     debugPrint('   Message: ${e.message}');
     debugPrint('   StatusCode: ${e.response?.statusCode}');
 
-    // CRITICAL FIX: Handle connection errors with specific messages
     if (e.type == DioExceptionType.connectionError) {
       final errorStr = e.error.toString().toLowerCase();
 
@@ -245,14 +269,12 @@ class ApiService {
       return 'Error de conexión: ${e.message}';
     }
 
-    // Handle timeout errors
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
       return 'Tiempo de espera agotado. Intenta de nuevo.';
     }
 
-    // Handle HTTP errors with response
     if (e.response != null) {
       final statusCode = e.response?.statusCode;
       final data = e.response?.data;
@@ -286,7 +308,6 @@ class ApiService {
       }
     }
 
-    // Handle other errors
     if (e.type == DioExceptionType.badResponse) {
       return 'Respuesta inválida del servidor';
     }

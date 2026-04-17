@@ -51,8 +51,11 @@ class DeliveryNotifier extends StateNotifier<DeliveryState> {
     _driverId = driverId;
     ApiService.setToken(token);
 
-    await _reverb.connect(authToken: token);
-    _reverb.subscribeToDeliveries();
+    // Fixed: Added driverId parameter
+    await _reverb.connect(authToken: token, driverId: driverId);
+
+    // Fixed: Use correct method name
+    _reverb.subscribeToChannel('delivery.requests.all');
     _reverb.subscribeToDriverChannel(driverId);
 
     _eventSub = _reverb.events.listen(_handleEvent);

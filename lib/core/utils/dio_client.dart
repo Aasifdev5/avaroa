@@ -17,7 +17,6 @@ class DioClient {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
       },
-      // CRITICAL FIX: Don't throw on 4xx errors, let us handle them
       validateStatus: (status) => status != null && status < 500,
     ),
   )..interceptors.addAll([
@@ -30,7 +29,6 @@ class DioClient {
       ),
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          // CRITICAL FIX: Always ensure token is loaded
           final token = await _getToken();
 
           if (token != null && token.isNotEmpty) {
@@ -43,14 +41,12 @@ class DioClient {
             debugPrint('⚠️ No token for request to ${options.path}');
           }
 
-          // CRITICAL FIX: Log full URL for debugging
           debugPrint(
               '📡 Request: ${options.method} ${options.baseUrl}${options.path}');
 
           return handler.next(options);
         },
         onError: (DioException e, handler) async {
-          // CRITICAL FIX: Detailed error logging
           debugPrint('❌ DIO ERROR:');
           debugPrint('   URL: ${e.requestOptions.uri}');
           debugPrint('   Type: ${e.type}');
@@ -88,6 +84,8 @@ class DioClient {
     return _dio;
   }
 
+  static String? get currentToken => _token;
+
   // ================= TOKEN MANAGEMENT =================
 
   static Future<void> initialize() async {
@@ -95,13 +93,15 @@ class DioClient {
       _token = await SecureStorage.read('auth_token');
       _isInitialized = true;
       debugPrint('🔐 DioClient initialized. Token exists: ${_token != null}');
-      if (_token != null) {
+      if (_token != null && _token!.isNotEmpty) {
         debugPrint(
             '   Token preview: ${_token!.substring(0, _token!.length > 20 ? 20 : _token!.length)}...');
+        // Set token in Dio headers immediately
+        _dio.options.headers['Authorization'] = 'Bearer $_token';
       }
     } catch (e) {
       debugPrint('❌ Error initializing DioClient: $e');
-      _isInitialized = true; // Still mark as initialized to prevent loops
+      _isInitialized = true;
       rethrow;
     }
   }
@@ -109,18 +109,22 @@ class DioClient {
   static Future<void> setAuthToken(String token) async {
     _token = token;
     await SecureStorage.write('auth_token', token);
+    _dio.options.headers['Authorization'] = 'Bearer $token';
     debugPrint('💾 Token saved successfully');
   }
 
   static Future<String?> _getToken() async {
-    // CRITICAL FIX: Always check memory first, then storage
-    if (_token != null) return _token;
+    if (_token != null && _token!.isNotEmpty) return _token;
     _token = await SecureStorage.read('auth_token');
+    if (_token != null && _token!.isNotEmpty) {
+      _dio.options.headers['Authorization'] = 'Bearer $_token';
+    }
     return _token;
   }
 
   static Future<void> clearAuthToken() async {
     _token = null;
+    _dio.options.headers.remove('Authorization');
     await SecureStorage.delete('auth_token');
     debugPrint('🗑️ Token cleared from storage');
   }
@@ -131,6 +135,4 @@ class DioClient {
     debugPrint('🔐 Auth check: $isAuth');
     return isAuth;
   }
-
-  static String? get currentToken => _token;
 }
