@@ -193,6 +193,12 @@ class JobNotifier extends StateNotifier<JobState> {
       return;
     }
 
+    // NEW: Handle trip completed event
+    if (eventName == 'trip.completed' ||
+        eventName == 'App\\Events\\TripCompleted') {
+      _handleTripCompleted(data);
+      return;
+    }
     debugPrint('⚠️ Unknown event type: $eventName');
   }
 
@@ -378,6 +384,57 @@ class JobNotifier extends StateNotifier<JobState> {
       estimatedFare: _toDouble(pricing['estimated_fare']),
       distance: null,
     );
+  }
+
+// Add this new method
+  void _handleTripCompleted(dynamic data) {
+    try {
+      debugPrint('🔄 Processing trip completed...');
+
+      Map<String, dynamic> actualData;
+      if (data is String) {
+        actualData = jsonDecode(data);
+      } else if (data is Map) {
+        actualData = Map<String, dynamic>.from(data);
+      } else {
+        return;
+      }
+
+      final tripId = actualData['trip_id']?.toString();
+      final driverId = actualData['driver_id'];
+
+      debugPrint('✅ Trip $tripId completed by driver $driverId');
+
+      // If this is our active job, clear it
+      if (state.activeJob != null && state.activeJob!.id == tripId) {
+        debugPrint('🎉 Clearing completed active job: $tripId');
+
+        // Add to history if not already there
+        final completedJob = state.activeJob!.copyWith(
+          status: JobStatus.delivered,
+          deliveredAt: DateTime.now(),
+        );
+
+        state = state.copyWith(
+          activeJob: null,
+          jobHistory: [completedJob, ...state.jobHistory],
+          clearActiveJob: true,
+        );
+
+        // Unsubscribe from trip channel
+        _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
+      }
+
+      // Also remove from available offers if present
+      if (state.availableOffers.any((o) => o.id == tripId)) {
+        final updated =
+            state.availableOffers.where((o) => o.id != tripId).toList();
+        state = state.copyWith(availableOffers: updated);
+        debugPrint('✅ Removed completed trip $tripId from available offers');
+      }
+    } catch (e) {
+      debugPrint('❌ Error handling trip completed: $e');
+    }
   }
 
   // ==================== API METHODS ====================

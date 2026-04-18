@@ -633,47 +633,68 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
   void _showCancelDialog() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Cancel Job?',
-            style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          'Cancel Job?',
+          style: GoogleFonts.inter(fontWeight: FontWeight.bold),
+        ),
         content: Text(
           'Are you sure you want to cancel this delivery? This may affect your completion rate.',
           style: GoogleFonts.inter(),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('No, Keep Job',
-                style: GoogleFonts.inter(color: AppColors.brandBlue)),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              'No, Keep Job',
+              style: GoogleFonts.inter(color: AppColors.brandBlue),
+            ),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(context);
+              Navigator.pop(dialogContext); // close dialog FIRST
+
+              if (!mounted) return;
+
+              final messenger = ScaffoldMessenger.of(context);
+
               setState(() => _isLoading = true);
+
               try {
                 await ref
                     .read(jobProvider.notifier)
                     .cancelJob('Driver cancelled');
-                if (mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Job cancelled successfully'),
-                        backgroundColor: AppColors.success),
-                  );
-                }
+
+                if (!mounted) return;
+
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Job cancelled successfully'),
+                    backgroundColor: AppColors.success,
+                  ),
+                );
+
+                Navigator.pop(context); // safely pop screen
               } catch (e) {
+                if (!mounted) return;
+
                 setState(() => _isLoading = false);
-                ScaffoldMessenger.of(context).showSnackBar(
+
+                messenger.showSnackBar(
                   SnackBar(
-                      content: Text('Error cancelling: $e'),
-                      backgroundColor: AppColors.danger),
+                    content: Text('Error cancelling: $e'),
+                    backgroundColor: AppColors.danger,
+                  ),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-            child: Text('Yes, Cancel',
-                style: GoogleFonts.inter(color: AppColors.white)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+            ),
+            child: Text(
+              'Yes, Cancel',
+              style: GoogleFonts.inter(color: AppColors.white),
+            ),
           ),
         ],
       ),

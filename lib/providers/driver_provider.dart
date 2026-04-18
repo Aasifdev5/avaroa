@@ -67,12 +67,14 @@ class DriverProfile {
   }
 }
 
-/// Stats model matching Laravel backend response - FIXED with onlineMinutes
+/// Stats model matching Laravel backend response - UPDATED with todayTrips and todayEarnings
 class DriverStats {
   final double score;
   final double acceptanceRate;
   final int penalties;
   final int totalTrips;
+  final int todayTrips; // ADDED
+  final double todayEarnings; // ADDED
   final double onlineHoursToday;
   final int onlineMinutes;
   final double utilizationRate;
@@ -82,6 +84,8 @@ class DriverStats {
     this.acceptanceRate = 0.0,
     this.penalties = 0,
     this.totalTrips = 0,
+    this.todayTrips = 0, // ADDED
+    this.todayEarnings = 0.0, // ADDED
     this.onlineHoursToday = 0.0,
     this.onlineMinutes = 0,
     this.utilizationRate = 0.0,
@@ -93,6 +97,8 @@ class DriverStats {
       acceptanceRate: (json['acceptanceRate'] ?? 0.0).toDouble(),
       penalties: json['penalties'] ?? 0,
       totalTrips: json['totalTrips'] ?? 0,
+      todayTrips: json['todayTrips'] ?? 0, // ADDED
+      todayEarnings: (json['todayEarnings'] ?? 0.0).toDouble(), // ADDED
       onlineHoursToday: (json['onlineHoursToday'] ?? 0.0).toDouble(),
       onlineMinutes: json['onlineMinutes'] ?? 0,
       utilizationRate: (json['utilizationRate'] ?? 0.0).toDouble(),
@@ -535,14 +541,22 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await ApiService.get(ApiConstants.driverStats);
       if (response['success'] == true) {
         final statsData = response['data'];
+        debugPrint('📊 Raw stats from API: $statsData');
         state = state.copyWith(
           stats: DriverStats.fromJson(statsData),
         );
-        debugPrint('📊 Driver stats fetched: $statsData');
+        debugPrint(
+            '📊 Parsed stats - todayTrips: ${state.stats?.todayTrips}, todayEarnings: ${state.stats?.todayEarnings}');
       }
     } catch (e) {
       debugPrint('❌ fetchStats error: $e');
     }
+  }
+
+  /// Force refresh stats (call after job completion)
+  Future<void> refreshStats() async {
+    debugPrint('🔄 Refreshing driver stats...');
+    await fetchStats();
   }
 
   /// Get driver location (GET endpoint)

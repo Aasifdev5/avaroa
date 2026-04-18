@@ -12,6 +12,7 @@ import '../notifications/notification_screen.dart';
 import '../../providers/job_provider.dart';
 import '../../widgets/custom/availability_toggle.dart';
 import '../jobs/active_job_screen.dart';
+import '../../core/enums/app_enums.dart';
 import '../profile/profile_screen.dart';
 import '../../data/models/job_model.dart';
 
@@ -197,7 +198,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  /// FIXED: Use stats from API for trips and online time
+  /// FIXED: Use todayTrips from stats API
   Widget _buildQuickStats({
     required EarningsState earningsState,
     required DriverState driverState,
@@ -205,10 +206,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // Earnings from earningsProvider
     final earnings = earningsState.todayEarnings;
 
-    // FIXED: Use stats from API instead of calculating
-    final trips = driverState.stats?.totalTrips ?? 0;
+    // FIXED: Use todayTrips from stats (not totalTrips)
+    final trips = driverState.stats?.todayTrips ?? 0;
 
-    // FIXED: Use onlineMinutes from stats (more accurate)
+    // Use onlineMinutes from stats (more accurate)
     final onlineMinutes = driverState.stats?.onlineMinutes ?? 0;
 
     // Format time display
@@ -392,7 +393,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  job.id,
+                  'Delivery #${job.id}',
                   style: GoogleFonts.inter(
                       fontWeight: FontWeight.bold,
                       color: AppColors.dark,
@@ -410,7 +411,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '${job.fareTotal} ${AppConfig.currency}',
+                '${job.formattedFare} ${AppConfig.currency}',
                 style: GoogleFonts.inter(
                   fontWeight: FontWeight.w800,
                   color: AppColors.brandBlue,
@@ -447,6 +448,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildActiveJobCard(BuildContext context, Job job) {
+    // Determine status display using if-else (NO SWITCH STATEMENT)
+    String statusText;
+    Color statusColor;
+
+    if (job.status == JobStatus.onWayToPickup) {
+      statusText = 'En Route to Pickup';
+      statusColor = Colors.blue;
+    } else if (job.status == JobStatus.arrivedAtPickup) {
+      statusText = 'Arrived at Pickup';
+      statusColor = Colors.orange;
+    } else if (job.status == JobStatus.cargoPickedUp) {
+      statusText = 'Cargo Picked Up';
+      statusColor = Colors.purple;
+    } else if (job.status == JobStatus.enRouteToDelivery) {
+      statusText = 'En Route to Delivery';
+      statusColor = Colors.green;
+    } else if (job.status == JobStatus.delivered) {
+      statusText = 'Delivered';
+      statusColor = AppColors.success;
+    } else if (job.status == JobStatus.cancelled) {
+      statusText = 'Cancelled';
+      statusColor = AppColors.danger;
+    } else {
+      statusText = 'Active Delivery';
+      statusColor = AppColors.brandBlue;
+    }
+
     return GestureDetector(
       onTap: () => Navigator.push(context,
           MaterialPageRoute(builder: (context) => const ActiveJobScreen())),
@@ -458,10 +486,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-                color: AppColors.brandBlue.withOpacity(0.08),
+                color: statusColor.withOpacity(0.15),
                 blurRadius: 25,
                 offset: const Offset(0, 10)),
           ],
+          border: Border.all(color: statusColor.withOpacity(0.3), width: 1),
         ),
         child: Column(
           children: [
@@ -470,15 +499,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               children: [
                 Row(
                   children: [
-                    const CircleAvatar(
-                        radius: 4, backgroundColor: AppColors.brandYellow),
+                    CircleAvatar(radius: 4, backgroundColor: statusColor),
                     const SizedBox(width: 8),
                     Text(
-                      'Active Job',
+                      statusText.toUpperCase(),
                       style: GoogleFonts.inter(
-                          color: AppColors.brandYellow,
+                          color: statusColor,
                           fontWeight: FontWeight.bold,
-                          fontSize: 12),
+                          fontSize: 11),
                     ),
                   ],
                 ),
@@ -494,25 +522,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        job.id,
+                        'Delivery #${job.id}',
                         style: GoogleFonts.inter(
-                            fontWeight: FontWeight.bold, fontSize: 17),
+                            fontWeight: FontWeight.bold, fontSize: 16),
                       ),
+                      const SizedBox(height: 4),
                       Text(
-                        '${job.formattedDistance} • ${job.weight?.toStringAsFixed(0) ?? '--'}kg',
+                        '${job.pickupAddress} → ${job.deliveryAddress}',
                         style: GoogleFonts.inter(
-                            color: Colors.grey[500], fontSize: 13),
+                            color: Colors.grey[600], fontSize: 12),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
                 FittedBox(
                   child: Text(
-                    '${job.fareTotal} ${AppConfig.currency}',
+                    '${job.formattedFare} ${AppConfig.currency}',
                     style: GoogleFonts.inter(
-                      fontSize: 22,
+                      fontSize: 20,
                       fontWeight: FontWeight.w900,
-                      color: AppColors.brandBlue,
+                      color: statusColor,
                     ),
                   ),
                 ),
