@@ -5,10 +5,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_colors.dart';
+import '../../widgets/notification_badge.dart';
+import '../notifications/notification_screen.dart';
 import '../../core/constants/app_config.dart';
 import '../../providers/driver_provider.dart';
 import '../../providers/earnings_provider.dart';
-import '../notifications/notification_screen.dart';
 import '../../providers/job_provider.dart';
 import '../../widgets/custom/availability_toggle.dart';
 import '../jobs/active_job_screen.dart';
@@ -27,13 +28,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Load all necessary data
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(driverProvider.notifier).fetchProfile();
       ref.read(earningsProvider.notifier).loadEarnings();
       ref.read(jobProvider.notifier).getActiveDelivery();
       ref.read(jobProvider.notifier).fetchJobHistory();
-      // Fetch today's stats from driver
       ref.read(driverProvider.notifier).fetchStats();
     });
   }
@@ -142,14 +141,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Welcome back,',
+                  'Bienvenido de vuelta,',
                   style: GoogleFonts.inter(
                     color: Colors.grey[600],
                     fontSize: 13,
                   ),
                 ),
                 Text(
-                  state.profile?.fullName ?? 'Driver',
+                  state.profile?.fullName ?? 'Conductor',
                   style: GoogleFonts.inter(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
@@ -159,60 +158,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
             ),
           ),
-          _buildNotificationIcon(context),
+          NotificationBadge(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (context) => const NotificationScreen()),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildNotificationIcon(BuildContext context) {
-    return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (context) => const NotificationScreen()),
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
-        ),
-        child: const Stack(
-          children: [
-            Icon(Icons.notifications_outlined, color: AppColors.dark, size: 24),
-            Positioned(
-              right: 2,
-              top: 2,
-              child: CircleAvatar(radius: 4, backgroundColor: AppColors.danger),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// FIXED: Use todayTrips from stats API
   Widget _buildQuickStats({
     required EarningsState earningsState,
     required DriverState driverState,
   }) {
-    // Earnings from earningsProvider
     final earnings = earningsState.todayEarnings;
-
-    // FIXED: Use todayTrips from stats (not totalTrips)
     final trips = driverState.stats?.todayTrips ?? 0;
-
-    // Use onlineMinutes from stats (more accurate)
     final onlineMinutes = driverState.stats?.onlineMinutes ?? 0;
-
-    // Format time display
     final timeDisplay = _formatMinutes(onlineMinutes);
 
     return Padding(
@@ -221,7 +185,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Today\'s Overview',
+            'Resumen de Hoy',
             style: GoogleFonts.inter(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -235,19 +199,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 children: [
                   Expanded(
                     child: _buildStatCard(
-                        'Earnings',
+                        'Ganancias',
                         'Bs${earnings.toStringAsFixed(2)}',
                         Icons.account_balance_wallet,
                         AppColors.brandBlue),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _buildStatCard('Trips', trips.toString(),
+                    child: _buildStatCard('Viajes', trips.toString(),
                         Icons.local_shipping, AppColors.brandBlue),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _buildStatCard('Online', timeDisplay,
+                    child: _buildStatCard('En Línea', timeDisplay,
                         Icons.access_time, AppColors.brandYellow),
                   ),
                 ],
@@ -259,13 +223,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  /// Format minutes to "Xh Ym" or "Ym"
   String _formatMinutes(int totalMinutes) {
     if (totalMinutes <= 0) return '0m';
-
     final h = totalMinutes ~/ 60;
     final m = totalMinutes % 60;
-
     if (h > 0 && m > 0) {
       return '${h}h ${m}m';
     } else if (h > 0) {
@@ -328,7 +289,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Recent Activity',
+                'Actividad Reciente',
                 style: GoogleFonts.inter(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -337,7 +298,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               TextButton(
                 onPressed: () {},
                 child: Text(
-                  'View All',
+                  'Ver Todo',
                   style: GoogleFonts.inter(
                       color: AppColors.brandBlue, fontWeight: FontWeight.w600),
                 ),
@@ -393,14 +354,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Delivery #${job.id}',
+                  'Envío #${job.id}',
                   style: GoogleFonts.inter(
                       fontWeight: FontWeight.bold,
                       color: AppColors.dark,
                       fontSize: 15),
                 ),
                 Text(
-                  DateFormat('MMM dd, HH:mm').format(job.createdAt),
+                  DateFormat('dd MMM, HH:mm').format(job.createdAt),
                   style:
                       GoogleFonts.inter(fontSize: 12, color: Colors.grey[500]),
                 ),
@@ -419,7 +380,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               Text(
-                'Completed',
+                'Completado',
                 style: GoogleFonts.inter(
                     fontSize: 10, color: AppColors.brandBlue.withOpacity(0.7)),
               ),
@@ -440,7 +401,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           Icon(Icons.history, size: 48, color: Colors.grey[300]),
           const SizedBox(height: 12),
-          Text('No recent activity',
+          Text('Sin actividad reciente',
               style: GoogleFonts.inter(color: Colors.grey[500])),
         ],
       ),
@@ -448,30 +409,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildActiveJobCard(BuildContext context, Job job) {
-    // Determine status display using if-else (NO SWITCH STATEMENT)
     String statusText;
     Color statusColor;
 
     if (job.status == JobStatus.onWayToPickup) {
-      statusText = 'En Route to Pickup';
+      statusText = 'En Camino al Retiro';
       statusColor = Colors.blue;
     } else if (job.status == JobStatus.arrivedAtPickup) {
-      statusText = 'Arrived at Pickup';
+      statusText = 'Llegado al Retiro';
       statusColor = Colors.orange;
     } else if (job.status == JobStatus.cargoPickedUp) {
-      statusText = 'Cargo Picked Up';
+      statusText = 'Carga Recogida';
       statusColor = Colors.purple;
     } else if (job.status == JobStatus.enRouteToDelivery) {
-      statusText = 'En Route to Delivery';
+      statusText = 'En Camino a Entrega';
       statusColor = Colors.green;
     } else if (job.status == JobStatus.delivered) {
-      statusText = 'Delivered';
+      statusText = 'Entregado';
       statusColor = AppColors.success;
     } else if (job.status == JobStatus.cancelled) {
-      statusText = 'Cancelled';
+      statusText = 'Cancelado';
       statusColor = AppColors.danger;
     } else {
-      statusText = 'Active Delivery';
+      statusText = 'Envío Activo';
       statusColor = AppColors.brandBlue;
     }
 
@@ -522,7 +482,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Delivery #${job.id}',
+                        'Envío #${job.id}',
                         style: GoogleFonts.inter(
                             fontWeight: FontWeight.bold, fontSize: 16),
                       ),

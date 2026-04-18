@@ -6,6 +6,7 @@ import '../core/constants/api_constants.dart';
 import '../services/api_service.dart';
 import '../services/reverb_service.dart';
 import '../data/models/job_model.dart';
+import '../data/models/notification_model.dart';
 import '../core/enums/app_enums.dart';
 
 final jobProvider = StateNotifierProvider<JobNotifier, JobState>((ref) {
@@ -20,6 +21,7 @@ class JobState {
   final String? error;
   final bool hasActiveJobCheck;
   final bool isWebSocketConnected;
+  final List<AppNotification> notifications;
 
   JobState({
     this.availableOffers = const [],
@@ -29,6 +31,7 @@ class JobState {
     this.error,
     this.hasActiveJobCheck = false,
     this.isWebSocketConnected = false,
+    this.notifications = const [],
   });
 
   JobState copyWith({
@@ -39,6 +42,7 @@ class JobState {
     String? error,
     bool? hasActiveJobCheck,
     bool? isWebSocketConnected,
+    List<AppNotification>? notifications,
     bool clearError = false,
     bool clearActiveJob = false,
   }) {
@@ -50,6 +54,7 @@ class JobState {
       error: clearError ? null : (error ?? this.error),
       hasActiveJobCheck: hasActiveJobCheck ?? this.hasActiveJobCheck,
       isWebSocketConnected: isWebSocketConnected ?? this.isWebSocketConnected,
+      notifications: notifications ?? this.notifications,
     );
   }
 }
@@ -64,19 +69,63 @@ class JobNotifier extends StateNotifier<JobState> {
   int? _currentDriverId;
   String? _authToken;
 
-  // ==================== WEBSOCKET LIFECYCLE ====================
+  // ==================== GESTIÓN DE NOTIFICACIONES ====================
+
+  int get unreadCount => state.notifications.where((n) => !n.isRead).length;
+
+  void markNotificationAsRead(String notificationId) {
+    final updated = state.notifications.map((n) {
+      if (n.id == notificationId) return n.copyWith(isRead: true);
+      return n;
+    }).toList();
+    state = state.copyWith(notifications: updated);
+  }
+
+  void markAllNotificationsAsRead() {
+    final updated =
+        state.notifications.map((n) => n.copyWith(isRead: true)).toList();
+    state = state.copyWith(notifications: updated);
+  }
+
+  void clearNotification(String notificationId) {
+    final updated =
+        state.notifications.where((n) => n.id != notificationId).toList();
+    state = state.copyWith(notifications: updated);
+  }
+
+  void clearAllNotifications() {
+    state = state.copyWith(notifications: []);
+  }
+
+  AppNotification _createNotification({
+    required String title,
+    required String body,
+    required NotificationType type,
+    String? tripId,
+    IconData icon = Icons.notifications,
+  }) {
+    return AppNotification(
+      id: '${type.name}_${tripId ?? ''}_${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      body: body,
+      time: DateTime.now(),
+      type: type,
+      tripId: tripId,
+      icon: icon,
+    );
+  }
+
+  // ==================== CICLO DE VIDA WEBSOCKET ====================
 
   void initializeWebSocket(int driverId) {
     _currentDriverId = driverId;
 
-    // Cancel existing monitors
     _connectionMonitorTimer?.cancel();
     _connectionSubscription?.cancel();
     _webSocketSubscription?.cancel();
 
-    // Listen to connection state changes
     _connectionSubscription = _reverb.connectionState.listen((connected) {
-      debugPrint('🔌 WebSocket connection state changed: $connected');
+      debugPrint('🔌 Estado de conexión WebSocket cambiado: $connected');
       state = state.copyWith(isWebSocketConnected: connected);
 
       if (connected) {
@@ -84,23 +133,20 @@ class JobNotifier extends StateNotifier<JobState> {
       }
     });
 
-    // Listen to all WebSocket events
     _webSocketSubscription = _reverb.events.listen((event) {
-      debugPrint('🔔 WEBSOCKET EVENT RECEIVED');
-      debugPrint('Event name: ${event['event']}');
-      debugPrint('Channel: ${event['channel']}');
-      debugPrint('Data: ${jsonEncode(event['data'])}');
+      debugPrint('🔔 EVENTO WEBSOCKET RECIBIDO');
+      debugPrint('Nombre del evento: ${event['event']}');
+      debugPrint('Canal: ${event['channel']}');
+      debugPrint('Datos: ${jsonEncode(event['data'])}');
       _handleWebSocketEvent(event);
     });
 
-    // Connect if not already connected
     if (!_reverb.isConnected) {
       _connectWebSocket(driverId);
     } else {
       _subscribeToChannels(driverId);
     }
 
-    // Start always-on connection monitor
     _startConnectionMonitor();
   }
 
@@ -118,7 +164,7 @@ class JobNotifier extends StateNotifier<JobState> {
     try {
       await ApiService.initialize();
       final isAuth = await ApiService.isAuthenticated();
-      debugPrint('🔐 WebSocket Auth status: $isAuth');
+      debugPrint('🔐 Estado de autenticación WebSocket: $isAuth');
 
       if (!isAuth) {
         debugPrint('❌ No autenticado, no se puede conectar WebSocket');
@@ -206,7 +252,6 @@ class JobNotifier extends StateNotifier<JobState> {
       return;
     }
 
-    // NUEVO: Manejar cancelación en tiempo real
     if (eventName == 'trip.cancelled' ||
         eventName == 'App\\Events\\TripCancelled') {
       _handleTripCancelled(data);
@@ -246,7 +291,19 @@ class JobNotifier extends StateNotifier<JobState> {
       final offer = _parseJobOfferFromWebSocket(actualData);
       final updatedOffers = [offer, ...state.availableOffers];
 
-      state = state.copyWith(availableOffers: updatedOffers);
+      // ✅ NUEVO: Crear notificación para nueva entrega
+      final notification = _createNotification(
+        title: '¡Nueva Solicitud de Envío!',
+        body: 'Desde: ${offer.pickupAddress}\nHasta: ${offer.deliveryAddress}',
+        type: NotificationType.newJob,
+        tripId: offer.id,
+        icon: Icons.local_shipping,
+      );
+
+      state = state.copyWith(
+        availableOffers: updatedOffers,
+        notifications: [notification, ...state.notifications],
+      );
       debugPrint('✅✅✅ NUEVA ENTREGA AGREGADA: ${offer.id}');
     } catch (e, stackTrace) {
       debugPrint('❌❌❌ Error en nueva entrega: $e');
@@ -274,9 +331,24 @@ class JobNotifier extends StateNotifier<JobState> {
       }
 
       if (state.availableOffers.any((o) => o.id == tripId)) {
+        final offer = state.availableOffers.firstWhere((o) => o.id == tripId);
         final updated =
             state.availableOffers.where((o) => o.id != tripId).toList();
-        state = state.copyWith(availableOffers: updated);
+
+        // ✅ NUEVO: Notificar que otro conductor lo tomó
+        final notification = _createNotification(
+          title: 'Trabajo No Disponible',
+          body:
+              'El envío a ${offer.deliveryAddress} fue aceptado por otro conductor',
+          type: NotificationType.jobTaken,
+          tripId: tripId,
+          icon: Icons.person_outline,
+        );
+
+        state = state.copyWith(
+          availableOffers: updated,
+          notifications: [notification, ...state.notifications],
+        );
         debugPrint('ℹ️ Viaje $tripId aceptado por otro conductor');
       }
     } catch (e) {
@@ -300,7 +372,27 @@ class JobNotifier extends StateNotifier<JobState> {
 
       final updated =
           state.availableOffers.where((o) => o.id != tripId).toList();
-      state = state.copyWith(availableOffers: updated);
+
+      // Construir cuerpo contextual
+      String body = 'La solicitud de envío ha expirado';
+      try {
+        final offer = state.availableOffers.firstWhere((o) => o.id == tripId);
+        body =
+            'El envío de ${offer.pickupAddress} a ${offer.deliveryAddress} ha expirado';
+      } catch (_) {}
+
+      final notification = _createNotification(
+        title: 'Envío Expirado',
+        body: body,
+        type: NotificationType.jobExpired,
+        tripId: tripId,
+        icon: Icons.timer_off,
+      );
+
+      state = state.copyWith(
+        availableOffers: updated,
+        notifications: [notification, ...state.notifications],
+      );
       debugPrint('🕐 Entrega expirada y removida: $tripId');
     } catch (e) {
       debugPrint('❌ Error en expiry: $e');
@@ -326,11 +418,9 @@ class JobNotifier extends StateNotifier<JobState> {
 
       if (tripId == null || newStatus == null) return;
 
-      // ✅ CRITICAL FIX: Check if this is our active job and it's ending
       if (state.activeJob?.id == tripId) {
         final normalizedStatus = newStatus.toString().toLowerCase().trim();
 
-        // If status indicates completion or cancellation, clear active job immediately
         if (normalizedStatus == 'cancelled' ||
             normalizedStatus == 'completed' ||
             normalizedStatus == 'delivered') {
@@ -340,13 +430,30 @@ class JobNotifier extends StateNotifier<JobState> {
                 : JobStatus.delivered,
           );
 
-          // Unsubscribe from trip channel
           _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
+
+          // FIX: Null-safe display ID
+          final displayId = tripId.length > 8 ? tripId.substring(0, 8) : tripId;
+
+          final notification = _createNotification(
+            title: normalizedStatus == 'cancelled'
+                ? 'Viaje Finalizado'
+                : 'Viaje Completado',
+            body: 'Viaje #$displayId está ahora $normalizedStatus',
+            type: normalizedStatus == 'cancelled'
+                ? NotificationType.tripCancelled
+                : NotificationType.tripCompleted,
+            tripId: tripId,
+            icon: normalizedStatus == 'cancelled'
+                ? Icons.cancel_outlined
+                : Icons.check_circle_outline,
+          );
 
           state = state.copyWith(
             activeJob: null,
             jobHistory: [endedJob, ...state.jobHistory],
             clearActiveJob: true,
+            notifications: [notification, ...state.notifications],
           );
 
           debugPrint(
@@ -354,7 +461,6 @@ class JobNotifier extends StateNotifier<JobState> {
           return;
         }
 
-        // Otherwise just update status
         final status = _parseTripStatus(newStatus);
         final updatedJob = state.activeJob!.copyWith(status: status);
         state = state.copyWith(activeJob: updatedJob);
@@ -366,7 +472,6 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // NUEVO: Manejar cancelación específica
   void _handleTripCancelled(dynamic data) {
     try {
       debugPrint('🔄 Procesando cancelación de viaje...');
@@ -389,20 +494,29 @@ class JobNotifier extends StateNotifier<JobState> {
       debugPrint('🚫 Cancelación recibida para viaje: $tripId');
       debugPrint('🔍 Active job actual: ${state.activeJob?.id}');
 
-      // ✅ CRITICAL FIX: Always clear if matches, regardless of current state
       if (state.activeJob?.id == tripId) {
         final cancelledJob = state.activeJob!.copyWith(
           status: JobStatus.cancelled,
           cancellationReason: actualData['reason']?.toString(),
         );
 
-        // Unsubscribe from trip channel immediately
         _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
+
+        final notification = _createNotification(
+          title: 'Viaje Cancelado',
+          body: actualData['reason'] != null
+              ? 'Motivo: ${actualData['reason']}'
+              : 'Tu viaje activo ha sido cancelado',
+          type: NotificationType.tripCancelled,
+          tripId: tripId,
+          icon: Icons.cancel_outlined,
+        );
 
         state = state.copyWith(
           activeJob: null,
           jobHistory: [cancelledJob, ...state.jobHistory],
           clearActiveJob: true,
+          notifications: [notification, ...state.notifications],
         );
 
         debugPrint('✅✅✅ Viaje activo CANCELADO vía WebSocket: $tripId');
@@ -410,7 +524,6 @@ class JobNotifier extends StateNotifier<JobState> {
         debugPrint('ℹ️ Cancelación no coincide con active job actual');
       }
 
-      // Also remove from available offers if present
       if (state.availableOffers.any((o) => o.id == tripId)) {
         final updated =
             state.availableOffers.where((o) => o.id != tripId).toList();
@@ -440,22 +553,35 @@ class JobNotifier extends StateNotifier<JobState> {
 
       debugPrint('✅ Viaje $tripId completado por conductor $driverId');
 
-      if (state.activeJob != null && state.activeJob!.id == tripId) {
+      if (tripId != null &&
+          state.activeJob != null &&
+          state.activeJob!.id == tripId) {
         final completedJob = state.activeJob!.copyWith(
           status: JobStatus.delivered,
           deliveredAt: DateTime.now(),
         );
 
+        // FIX: Null-safe display ID
+        final displayId = tripId.length > 8 ? tripId.substring(0, 8) : tripId;
+
+        final notification = _createNotification(
+          title: '¡Envío Entregado!',
+          body: '¡Excelente trabajo! El viaje #$displayId ha sido entregado.',
+          type: NotificationType.tripCompleted,
+          tripId: tripId,
+          icon: Icons.check_circle_outline,
+        );
+
         state = state.copyWith(
           activeJob: null,
           jobHistory: [completedJob, ...state.jobHistory],
-          clearActiveJob: true,
+          notifications: [notification, ...state.notifications],
         );
 
         _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
       }
 
-      if (state.availableOffers.any((o) => o.id == tripId)) {
+      if (tripId != null && state.availableOffers.any((o) => o.id == tripId)) {
         final updated =
             state.availableOffers.where((o) => o.id != tripId).toList();
         state = state.copyWith(availableOffers: updated);
@@ -508,7 +634,7 @@ class JobNotifier extends StateNotifier<JobState> {
     );
   }
 
-  // ==================== API METHODS ====================
+  // ==================== MÉTODOS API ====================
 
   Future<void> fetchAvailableJobs() async {
     debugPrint('🚀 fetchAvailableJobs()');
@@ -533,7 +659,6 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // ✅ CRITICAL FIX: Enhanced getActiveDelivery with better filtering
   Future<void> getActiveDelivery() async {
     debugPrint('🚀 getActiveDelivery()');
     state = state.copyWith(isLoading: true, clearError: true);
@@ -545,7 +670,6 @@ class JobNotifier extends StateNotifier<JobState> {
       final trip = response['trip'];
       final tripStatus = trip?['status']?.toString().toLowerCase() ?? '';
 
-      // ✅ CRITICAL: Only these statuses count as "active"
       final activeStatuses = [
         'accepted',
         'driver_arrived',
@@ -553,7 +677,6 @@ class JobNotifier extends StateNotifier<JobState> {
         'in_progress'
       ];
 
-      // ✅ CRITICAL: Check for cancelled/completed indicators
       final isCancelled = tripStatus == 'cancelled' ||
           trip?['cancelled_at'] != null ||
           trip?['cancelled_by'] != null;
@@ -578,7 +701,6 @@ class JobNotifier extends StateNotifier<JobState> {
             activeJob: job, isLoading: false, hasActiveJobCheck: true);
         debugPrint('✅ Entrega activa encontrada: ${job.id}');
       } else {
-        // ✅ CRITICAL FIX: Always clear active job if no valid active delivery
         state = state.copyWith(
             activeJob: null, isLoading: false, hasActiveJobCheck: true);
         debugPrint(
@@ -612,11 +734,21 @@ class JobNotifier extends StateNotifier<JobState> {
 
       _reverb.subscribeToTripChannel(int.parse(offerId));
 
+      // ✅ NUEVO: Notificación de trabajo aceptado
+      final notification = _createNotification(
+        title: '¡Trabajo Aceptado!',
+        body: 'Aceptaste el envío a ${offer.deliveryAddress}',
+        type: NotificationType.newJob,
+        tripId: offerId,
+        icon: Icons.thumb_up,
+      );
+
       state = state.copyWith(
         activeJob: job,
         availableOffers:
             state.availableOffers.where((o) => o.id != offerId).toList(),
         isLoading: false,
+        notifications: [notification, ...state.notifications],
       );
       debugPrint('✅ Trabajo aceptado: $offerId');
     } catch (e, stackTrace) {
@@ -731,11 +863,20 @@ class JobNotifier extends StateNotifier<JobState> {
         receiverName: receiverName,
       );
 
+      final notification = _createNotification(
+        title: '¡Envío Completado!',
+        body: '¡Has completado la entrega exitosamente!',
+        type: NotificationType.tripCompleted,
+        tripId: tripId.toString(),
+        icon: Icons.check_circle,
+      );
+
       if (completedJob != null) {
         state = state.copyWith(
           activeJob: null,
           jobHistory: [completedJob, ...state.jobHistory],
           isLoading: false,
+          notifications: [notification, ...state.notifications],
         );
       }
 
@@ -747,7 +888,6 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // ✅ CRITICAL FIX: Enhanced cancelJob with immediate state clearing
   Future<void> cancelJob(String reason) async {
     if (state.activeJob == null) return;
 
@@ -755,34 +895,37 @@ class JobNotifier extends StateNotifier<JobState> {
     try {
       final jobId = state.activeJob!.id;
 
-      // ✅ OPTIMISTIC UPDATE: Clear active job immediately before API call
       final cancelledJob = state.activeJob!.copyWith(
         status: JobStatus.cancelled,
         cancellationReason: reason,
       );
 
-      // Store for history
       final jobToHistory = cancelledJob;
 
-      // Clear active job immediately for responsive UI
+      _reverb.unsubscribeFromChannel('delivery.trip.$jobId');
+
+      final notification = _createNotification(
+        title: 'Trabajo Cancelado',
+        body:
+            'Cancelaste el trabajo activo${reason.isNotEmpty ? ': $reason' : ''}',
+        type: NotificationType.tripCancelled,
+        tripId: jobId,
+        icon: Icons.cancel,
+      );
+
       state = state.copyWith(
         activeJob: null,
         jobHistory: [jobToHistory, ...state.jobHistory],
         clearActiveJob: true,
+        notifications: [notification, ...state.notifications],
       );
 
-      // Unsubscribe immediately
-      _reverb.unsubscribeFromChannel('delivery.trip.$jobId');
-
-      // Then make API call
       final response = await ApiService.post(
         ApiConstants.deliveryUpdateStatus(jobId),
         {'status': 'cancelled', 'reason': reason},
       );
 
       if (response['success'] != true) {
-        // If API fails, we might need to restore or show error
-        // But for now, keep it cleared as user wanted to cancel
         debugPrint('⚠️ API cancel returned false but UI already updated');
       }
 
