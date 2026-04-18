@@ -45,7 +45,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
   }
 
   String _formatDuration(int seconds) {
-    if (seconds <= 0) return 'Expired';
+    if (seconds <= 0) return 'Expirado';
     final hours = seconds ~/ 3600;
     final minutes = (seconds % 3600) ~/ 60;
     final secs = seconds % 60;
@@ -101,7 +101,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        isExpired ? 'Expired' : 'New Delivery Request',
+                        isExpired ? 'Expirado' : 'Nueva Solicitud de Entrega',
                         style: GoogleFonts.inter(
                           color: AppColors.white,
                           fontWeight: FontWeight.w600,
@@ -112,7 +112,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                         duration: const Duration(milliseconds: 300),
                         child: Text(
                           isExpired
-                              ? 'No longer available'
+                              ? 'Ya no disponible'
                               : _formatDuration(timeLeftSeconds),
                           key: ValueKey(timeLeftSeconds),
                           style: GoogleFonts.inter(
@@ -151,14 +151,14 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
               children: [
                 _buildLocationRow(
                   Icons.location_on,
-                  'Pickup',
+                  'Recojo',
                   widget.offer.pickupAddress,
                   AppColors.brandBlue,
                 ),
                 const SizedBox(height: 12),
                 _buildLocationRow(
                   Icons.flag,
-                  'Delivery',
+                  'Entrega',
                   widget.offer.deliveryAddress,
                   AppColors.success,
                 ),
@@ -169,17 +169,17 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                     _buildInfoItem(
                       Icons.local_shipping,
                       widget.offer.vehicleType.name,
-                      'Vehicle',
+                      'Vehículo',
                     ),
                     _buildInfoItem(
                       Icons.scale,
                       '${widget.offer.weight?.toStringAsFixed(1) ?? '--'}kg',
-                      'Weight',
+                      'Peso',
                     ),
                     _buildInfoItem(
                       Icons.access_time,
                       '${widget.offer.estimatedDuration} min',
-                      'Est. Time',
+                      'Tiempo Est.',
                     ),
                   ],
                 ),
@@ -197,7 +197,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                           ),
                         ),
                         child: Text(
-                          'Reject',
+                          'Rechazar',
                           style: GoogleFonts.inter(
                             color: isExpired
                                 ? AppColors.surface
@@ -222,7 +222,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                           ),
                         ),
                         child: Text(
-                          'Accept',
+                          'Aceptar',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -251,7 +251,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error accepting job: $e'),
+          content: Text('Error al aceptar: $e'),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -264,7 +264,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error rejecting job: $e'),
+          content: Text('Error al rechazar: $e'),
           backgroundColor: AppColors.danger,
         ),
       );

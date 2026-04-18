@@ -20,23 +20,28 @@ class JobsScreen extends ConsumerStatefulWidget {
 }
 
 class _JobsScreenState extends ConsumerState<JobsScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
   bool _historyFetched = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 2, vsync: this);
 
-    // Check for active job on init
+    // Inicializar WebSocket y verificar entrega activa
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final driverId = ref.read(driverProvider.notifier).getDriverId();
+      if (driverId != null) {
+        ref.read(jobProvider.notifier).initializeWebSocket(driverId);
+      }
       ref.read(jobProvider.notifier).getActiveDelivery();
     });
 
     _tabController.addListener(() {
       if (_tabController.index == 1 && mounted && !_historyFetched) {
-        debugPrint('📜 History tab selected - fetching history');
+        debugPrint('📜 Cargando historial');
         ref.read(jobProvider.notifier).fetchJobHistory();
         _historyFetched = true;
       }
@@ -45,8 +50,17 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      debugPrint('🔄 App reanudada - refrescando entrega activa');
+      ref.read(jobProvider.notifier).getActiveDelivery();
+    }
   }
 
   @override
@@ -57,12 +71,12 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.brandBlue,
-        title: const Text('Jobs'),
+        title: const Text('Entregas'),
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
-            Tab(text: 'Available'),
-            Tab(text: 'History'),
+            Tab(text: 'Disponibles'),
+            Tab(text: 'Historial'),
           ],
           indicatorColor: AppColors.white,
           labelColor: AppColors.white,
@@ -87,7 +101,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
               _buildJobHistory(context, ref, jobState),
             ],
           ),
-          // WebSocket Status Indicator
+          // Indicador de WebSocket (sin botón)
           Positioned(
             top: 8,
             right: 8,
@@ -115,7 +129,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    jobState.isWebSocketConnected ? 'Live' : 'Offline',
+                    jobState.isWebSocketConnected ? 'En Vivo' : 'Offline',
                     style: GoogleFonts.inter(
                       color: AppColors.white,
                       fontSize: 10,
@@ -128,180 +142,6 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showWebSocketDebugDialog(context, ref),
-        icon: const Icon(Icons.wifi),
-        label: const Text('WS Status'),
-        backgroundColor: AppColors.brandBlue,
-      ),
-    );
-  }
-
-  Future<void> _showWebSocketDebugDialog(
-      BuildContext context, WidgetRef ref) async {
-    final jobNotifier = ref.read(jobProvider.notifier);
-    final reverb = ReverbService();
-
-    // Get fresh diagnostics
-    final diagnostics = reverb.getDiagnostics();
-    final jobState = ref.read(jobProvider);
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(
-              reverb.isConnected ? Icons.wifi : Icons.wifi_off,
-              color: reverb.isConnected ? AppColors.success : AppColors.danger,
-            ),
-            const SizedBox(width: 8),
-            Text('WebSocket Status'),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildDebugInfoTile(
-                'Connection Status',
-                reverb.isConnected ? 'Connected' : 'Disconnected',
-                reverb.isConnected ? AppColors.success : AppColors.danger,
-              ),
-              const SizedBox(height: 8),
-              _buildDebugInfoTile(
-                'Socket ID',
-                reverb.socketId ?? 'Not assigned',
-                null,
-              ),
-              const SizedBox(height: 8),
-              _buildDebugInfoTile(
-                'Status',
-                diagnostics['status'].toString(),
-                null,
-              ),
-              const SizedBox(height: 8),
-              _buildDebugInfoTile(
-                'Reconnect Attempts',
-                diagnostics['reconnectAttempts'].toString(),
-                null,
-              ),
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-              Text(
-                'Subscribed Channels:',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: (diagnostics['subscribedChannels'] as List)
-                      .map((channel) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Text(
-                              '• $channel',
-                              style: GoogleFonts.inter(fontSize: 12),
-                            ),
-                          ))
-                      .toList(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-              Text(
-                'App State:',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 4),
-              _buildDebugInfoTile(
-                'Active Job',
-                jobState.activeJob != null
-                    ? 'Yes (ID: ${jobState.activeJob!.id})'
-                    : 'No',
-                null,
-              ),
-              const SizedBox(height: 4),
-              _buildDebugInfoTile(
-                'Available Offers',
-                jobState.availableOffers.length.toString(),
-                null,
-              ),
-              const SizedBox(height: 4),
-              _buildDebugInfoTile(
-                'History Items',
-                jobState.jobHistory.length.toString(),
-                null,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              // Force reconnect
-              final driverId = ref.read(driverProvider.notifier).getDriverId();
-              if (driverId != null) {
-                jobNotifier.initializeWebSocket(driverId);
-              }
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Attempting to reconnect WebSocket...'),
-                  backgroundColor: AppColors.brandBlue,
-                ),
-              );
-            },
-            child: const Text('Reconnect'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDebugInfoTile(String label, String value, Color? valueColor) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 120,
-          child: Text(
-            label,
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              color: AppColors.surface,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: GoogleFonts.inter(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: valueColor ?? AppColors.dark,
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -311,7 +151,6 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     JobState jobState,
     DriverState driverState,
   ) {
-    // Show loading while checking for active job
     if (jobState.isLoading && !jobState.hasActiveJobCheck) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -324,12 +163,12 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Active Job Banner (if exists)
+          // Banner de entrega activa (si existe)
           if (jobState.activeJob != null) ...[
             _buildActiveJobBanner(context, ref, jobState.activeJob!),
             const SizedBox(height: 24),
             Text(
-              'New Requests',
+              'Nuevas Solicitudes',
               style: GoogleFonts.inter(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -339,7 +178,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             const SizedBox(height: 16),
           ],
 
-          // Available offers or offline state
+          // Contenido principal
           if (jobState.activeJob == null)
             _buildMainContent(context, ref, jobState, driverState)
           else if (jobState.availableOffers.isEmpty)
@@ -352,9 +191,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     );
   }
 
-  // FIXED: Better banner with proper status colors
   Widget _buildActiveJobBanner(BuildContext context, WidgetRef ref, Job job) {
-    // Determine color based on status
     Color statusColor;
     String statusText;
     IconData statusIcon;
@@ -362,27 +199,27 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     switch (job.status) {
       case JobStatus.onWayToPickup:
         statusColor = Colors.blue;
-        statusText = 'En Route to Pickup';
+        statusText = 'En Camino al Recojo';
         statusIcon = Icons.navigation;
         break;
       case JobStatus.arrivedAtPickup:
         statusColor = Colors.orange;
-        statusText = 'Arrived at Pickup';
+        statusText = 'Llegado al Recojo';
         statusIcon = Icons.location_on;
         break;
       case JobStatus.cargoPickedUp:
         statusColor = Colors.purple;
-        statusText = 'Cargo Picked Up';
+        statusText = 'Carga Recogida';
         statusIcon = Icons.inventory_2;
         break;
       case JobStatus.enRouteToDelivery:
         statusColor = Colors.green;
-        statusText = 'En Route to Delivery';
+        statusText = 'En Ruta a Entrega';
         statusIcon = Icons.local_shipping;
         break;
       default:
         statusColor = AppColors.brandBlue;
-        statusText = 'Active Delivery';
+        statusText = 'Entrega Activa';
         statusIcon = Icons.local_shipping;
     }
 
@@ -439,7 +276,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'ACTIVE NOW',
+                            'ACTIVA AHORA',
                             style: GoogleFonts.inter(
                               color: AppColors.white,
                               fontWeight: FontWeight.bold,
@@ -527,7 +364,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                       ),
                     ),
                     child: Text(
-                      'Continue Delivery',
+                      'Continuar Entrega',
                       style: GoogleFonts.inter(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -549,12 +386,10 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     JobState jobState,
     DriverState driverState,
   ) {
-    // Check if driver is online
     if (driverState.status != DriverStatus.online) {
       return _buildOfflineState(context, ref);
     }
 
-    // Show loading
     if (jobState.isLoading && jobState.availableOffers.isEmpty) {
       return const SizedBox(
         height: 400,
@@ -562,12 +397,10 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
       );
     }
 
-    // Show empty state
     if (jobState.availableOffers.isEmpty) {
       return _buildEmptyRequests(context);
     }
 
-    // Show list
     return Column(
       children: jobState.availableOffers
           .map((offer) => JobRequestCard(offer: offer))
@@ -589,7 +422,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             ),
             const SizedBox(height: 16),
             Text(
-              'Go Online to See Jobs',
+              'Conéctate para Ver Trabajos',
               style: GoogleFonts.inter(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
@@ -598,7 +431,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'Toggle your availability status to start receiving job requests',
+              'Activa tu disponibilidad para recibir solicitudes de entrega',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
@@ -619,7 +452,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                 ),
               ),
               child: Text(
-                'Go Online',
+                'Conectarse',
                 style: GoogleFonts.inter(fontWeight: FontWeight.w600),
               ),
             ),
@@ -643,7 +476,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             ),
             const SizedBox(height: 16),
             Text(
-              'No Available Jobs',
+              'No Hay Trabajos Disponibles',
               style: GoogleFonts.inter(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
@@ -652,7 +485,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             ),
             const SizedBox(height: 8),
             Text(
-              'Pull down to refresh',
+              'Desliza hacia abajo para actualizar',
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
           ],
@@ -684,7 +517,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'No Job History',
+                    'Sin Historial de Entregas',
                     style: GoogleFonts.inter(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
@@ -693,7 +526,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Pull down to refresh',
+                    'Desliza hacia abajo para actualizar',
                     style: GoogleFonts.inter(color: AppColors.surface),
                   ),
                 ],
@@ -741,7 +574,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Delivery #${job.id}',
+                'Entrega #${job.id}',
                 style: GoogleFonts.inter(
                   fontWeight: FontWeight.w600,
                   fontSize: 16,
@@ -759,7 +592,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  isCompleted ? 'Completed' : 'Cancelled',
+                  isCompleted ? 'Completado' : 'Cancelado',
                   style: GoogleFonts.inter(
                     color: isCompleted ? AppColors.success : AppColors.danger,
                     fontSize: 12,
@@ -796,7 +629,7 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                DateFormat('MMM dd, yyyy • HH:mm').format(job.createdAt),
+                DateFormat('dd MMM yyyy • HH:mm').format(job.createdAt),
                 style: GoogleFonts.inter(
                   color: AppColors.surface,
                   fontSize: 12,

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart'; // ADD THIS IMPORT
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_config.dart';
 import '../../core/enums/app_enums.dart';
@@ -22,37 +22,37 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
 
   final List<Map<String, dynamic>> _steps = [
     {
-      'title': 'On the way to pickup',
-      'subtitle': 'Navigate to pickup location',
+      'title': 'En camino al recojo',
+      'subtitle': 'Navega al punto de recojo',
       'icon': Icons.navigation,
-      'action': 'I Arrived at Pickup',
+      'action': 'Llegué al Recojo',
       'status': JobStatus.onWayToPickup,
       'nextStatus': JobStatus.arrivedAtPickup,
       'color': Colors.blue,
     },
     {
-      'title': 'Arrived at pickup',
-      'subtitle': 'Confirm when you arrive',
+      'title': 'Llegado al recojo',
+      'subtitle': 'Confirma cuando llegues',
       'icon': Icons.location_on,
-      'action': 'Confirm Pickup',
+      'action': 'Confirmar Recojo',
       'status': JobStatus.arrivedAtPickup,
       'nextStatus': JobStatus.cargoPickedUp,
       'color': Colors.orange,
     },
     {
-      'title': 'Cargo picked up',
-      'subtitle': 'Heading to delivery',
+      'title': 'Carga recogida',
+      'subtitle': 'Dirígete a la entrega',
       'icon': Icons.inventory_2,
-      'action': 'Start Delivery',
+      'action': 'Iniciar Entrega',
       'status': JobStatus.cargoPickedUp,
       'nextStatus': JobStatus.enRouteToDelivery,
       'color': Colors.purple,
     },
     {
-      'title': 'En route to delivery',
-      'subtitle': 'Navigate to destination',
+      'title': 'En ruta a entrega',
+      'subtitle': 'Navega al destino',
       'icon': Icons.local_shipping,
-      'action': 'Complete Delivery',
+      'action': 'Completar Entrega',
       'status': JobStatus.enRouteToDelivery,
       'nextStatus': JobStatus.delivered,
       'color': Colors.green,
@@ -72,7 +72,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     if (job != null) {
       final index = _steps.indexWhere((s) => s['status'] == job.status);
       if (index != -1) {
-        debugPrint('📍 Synced to step $index for status ${job.status}');
+        debugPrint('📍 Sincronizado paso $index para estado ${job.status}');
       }
     }
   }
@@ -108,7 +108,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     if (job == null) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Active Delivery'),
+          title: const Text('Entrega Activa'),
           backgroundColor: AppColors.brandBlue,
         ),
         body: Center(
@@ -118,14 +118,14 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               const Icon(Icons.error_outline,
                   size: 64, color: AppColors.surface),
               const SizedBox(height: 16),
-              Text('No active delivery found',
+              Text('No tienes entregas activas',
                   style: GoogleFonts.inter(fontSize: 18)),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.brandBlue),
-                child: const Text('Back to Jobs'),
+                child: const Text('Volver a Trabajos'),
               ),
             ],
           ),
@@ -152,7 +152,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               ),
               flexibleSpace: FlexibleSpaceBar(
                 title: Text(
-                  'Active Delivery',
+                  'Entrega Activa',
                   style: GoogleFonts.inter(
                       fontWeight: FontWeight.bold, fontSize: 18),
                 ),
@@ -197,7 +197,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                     _buildCustomerCard(job),
                     const SizedBox(height: 24),
                     _buildLocationCard(
-                      'Pickup Location',
+                      'Punto de Recojo',
                       job.pickupAddress,
                       Icons.location_on,
                       AppColors.brandBlue,
@@ -206,7 +206,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                     ),
                     const SizedBox(height: 16),
                     _buildLocationCard(
-                      'Delivery Location',
+                      'Punto de Entrega',
                       job.deliveryAddress,
                       Icons.flag,
                       AppColors.success,
@@ -236,24 +236,24 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Leave Delivery?',
+        title: Text('¿Abandonar Entrega?',
             style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
         content: Text(
-          'You have an active delivery in progress. You can return to it anytime from the Jobs screen.',
+          'Tienes una entrega en progreso. Puedes volver a la pantalla de entregas.',
           style: GoogleFonts.inter(),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Exit',
+            child: Text('Salir',
                 style: GoogleFonts.inter(color: AppColors.surface)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, false),
             style:
                 ElevatedButton.styleFrom(backgroundColor: AppColors.brandBlue),
-            child:
-                Text('Stay', style: GoogleFonts.inter(color: AppColors.white)),
+            child: Text('Quedarme',
+                style: GoogleFonts.inter(color: AppColors.white)),
           ),
         ],
       ),
@@ -321,14 +321,14 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Current Status',
+                      'Estado Actual',
                       style: GoogleFonts.inter(
                           color: AppColors.surface, fontSize: 12),
                     ),
                     Text(
                       currentStep < _steps.length
                           ? _steps[currentStep]['title']
-                          : 'Delivery Complete',
+                          : 'Entrega Completada',
                       style: GoogleFonts.inter(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -337,7 +337,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                     Text(
                       currentStep < _steps.length
                           ? _steps[currentStep]['subtitle']
-                          : 'Ready for next delivery',
+                          : 'Listo para la siguiente entrega',
                       style: GoogleFonts.inter(
                           color: AppColors.surface, fontSize: 14),
                     ),
@@ -367,7 +367,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Customer Details',
+          Text('Datos del Cliente',
               style:
                   GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 16)),
           const SizedBox(height: 16),
@@ -426,7 +426,6 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  // FIXED: Now accepts coordinates and opens actual maps
   Widget _buildLocationCard(
     String title,
     String address,
@@ -471,7 +470,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             child: OutlinedButton.icon(
               onPressed: () => _openNavigation(lat, lng, address),
               icon: const Icon(Icons.navigation_outlined, size: 18),
-              label: const Text('Open in Maps'),
+              label: const Text('Abrir en Mapas'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: color,
                 side: BorderSide(color: color),
@@ -502,7 +501,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Cargo Details',
+          Text('Detalles de la Carga',
               style:
                   GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 16)),
           const SizedBox(height: 16),
@@ -510,13 +509,13 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildDetailItem(Icons.scale,
-                  '${job.weight?.toStringAsFixed(1) ?? '--'} kg', 'Weight'),
-              _buildDetailItem(
-                  Icons.local_shipping, job.vehicleType.displayName, 'Vehicle'),
+                  '${job.weight?.toStringAsFixed(1) ?? '--'} kg', 'Peso'),
+              _buildDetailItem(Icons.local_shipping,
+                  job.vehicleType.displayName, 'Vehículo'),
               _buildDetailItem(
                   Icons.attach_money,
                   '${job.fareTotal?.toStringAsFixed(2) ?? '--'} ${AppConfig.currency}',
-                  'Est. Fare'),
+                  'Tarifa Est.'),
             ],
           ),
           if (job.cargoType != null) ...[
@@ -577,7 +576,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
           children: [
             CustomButton(
               text: isLastStep
-                  ? 'Complete Delivery'
+                  ? 'Completar Entrega'
                   : _steps[currentStep]['action'],
               onPressed: _isLoading ? null : () => _handleNextStep(currentStep),
               color: isLastStep ? AppColors.success : AppColors.brandBlue,
@@ -586,7 +585,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             const SizedBox(height: 12),
             if (currentStep < 2)
               CustomButton(
-                text: 'Cancel Job',
+                text: 'Cancelar Entrega',
                 onPressed: _showCancelDialog,
                 isOutlined: true,
                 color: AppColors.danger,
@@ -635,24 +634,24 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          'Cancel Job?',
+          '¿Cancelar Entrega?',
           style: GoogleFonts.inter(fontWeight: FontWeight.bold),
         ),
         content: Text(
-          'Are you sure you want to cancel this delivery? This may affect your completion rate.',
+          '¿Estás seguro de cancelar esta entrega? Esto puede afectar tu tasa de completado.',
           style: GoogleFonts.inter(),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(
-              'No, Keep Job',
+              'No, Mantener',
               style: GoogleFonts.inter(color: AppColors.brandBlue),
             ),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(dialogContext); // close dialog FIRST
+              Navigator.pop(dialogContext);
 
               if (!mounted) return;
 
@@ -663,18 +662,18 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               try {
                 await ref
                     .read(jobProvider.notifier)
-                    .cancelJob('Driver cancelled');
+                    .cancelJob('Conductor canceló');
 
                 if (!mounted) return;
 
                 messenger.showSnackBar(
                   const SnackBar(
-                    content: Text('Job cancelled successfully'),
+                    content: Text('Entrega cancelada correctamente'),
                     backgroundColor: AppColors.success,
                   ),
                 );
 
-                Navigator.pop(context); // safely pop screen
+                Navigator.pop(context);
               } catch (e) {
                 if (!mounted) return;
 
@@ -682,7 +681,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
 
                 messenger.showSnackBar(
                   SnackBar(
-                    content: Text('Error cancelling: $e'),
+                    content: Text('Error al cancelar: $e'),
                     backgroundColor: AppColors.danger,
                   ),
                 );
@@ -692,7 +691,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               backgroundColor: AppColors.danger,
             ),
             child: Text(
-              'Yes, Cancel',
+              'Sí, Cancelar',
               style: GoogleFonts.inter(color: AppColors.white),
             ),
           ),
@@ -701,9 +700,6 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  // ==================== FIXED NAVIGATION METHODS ====================
-
-  /// Open navigation bottom sheet with Google Maps and Waze options
   void _openNavigation(double lat, double lng, String address) {
     showModalBottomSheet(
       context: context,
@@ -713,7 +709,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Open Navigation',
+              'Abrir Navegación',
               style:
                   GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.bold),
             ),
@@ -744,7 +740,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             const SizedBox(height: 10),
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Cancel',
+              child: Text('Cerrar',
                   style: GoogleFonts.inter(color: AppColors.surface)),
             ),
           ],
@@ -753,13 +749,11 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  /// Open Google Maps with coordinates
   Future<void> _openGoogleMaps(double lat, double lng) async {
-    // Try multiple URL schemes for compatibility
     final urls = [
-      'google.navigation:q=$lat,$lng', // Android navigation intent
-      'comgooglemaps://?daddr=$lat,$lng&directionsmode=driving', // iOS
-      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving', // Universal web
+      'google.navigation:q=$lat,$lng',
+      'comgooglemaps://?daddr=$lat,$lng&directionsmode=driving',
+      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
     ];
 
     for (final url in urls) {
@@ -770,16 +764,13 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         if (result) return;
       }
     }
-
-    // If all fail, show error
     _showMapError('Google Maps');
   }
 
-  /// Open Waze with coordinates
   Future<void> _openWaze(double lat, double lng) async {
     final urls = [
-      'waze://?ll=$lat,$lng&navigate=yes', // App scheme
-      'https://waze.com/ul?ll=$lat,$lng&navigate=yes', // Universal web
+      'waze://?ll=$lat,$lng&navigate=yes',
+      'https://waze.com/ul?ll=$lat,$lng&navigate=yes',
     ];
 
     for (final url in urls) {
@@ -790,15 +781,13 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         if (result) return;
       }
     }
-
     _showMapError('Waze');
   }
 
-  /// Make phone call
   Future<void> _makePhoneCall(String phoneNumber) async {
     if (phoneNumber.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No phone number available')),
+        const SnackBar(content: Text('No hay número telefónico disponible')),
       );
       return;
     }
@@ -808,21 +797,19 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       await launchUrl(uri);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not launch phone dialer')),
+        const SnackBar(content: Text('No se pudo abrir el marcador')),
       );
     }
   }
 
-  /// Open WhatsApp
   Future<void> _openWhatsApp(String phoneNumber) async {
     if (phoneNumber.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No phone number available')),
+        const SnackBar(content: Text('No hay número telefónico disponible')),
       );
       return;
     }
 
-    // Remove any non-numeric characters
     final cleanNumber = phoneNumber.replaceAll(RegExp(r'[^\d]'), '');
 
     final urls = [
@@ -841,20 +828,19 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-          content: Text('Could not open WhatsApp. Is it installed?')),
+          content: Text('No se pudo abrir WhatsApp. ¿Está instalado?')),
     );
   }
 
   void _showMapError(String appName) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$appName could not be opened. Is it installed?'),
+        content: Text('No se pudo abrir $appName. ¿Está instalado?'),
         backgroundColor: AppColors.danger,
         action: SnackBarAction(
-          label: 'Install',
+          label: 'Instalar',
           textColor: AppColors.white,
           onPressed: () {
-            // Open Play Store or App Store
             launchUrl(
                 Uri.parse('market://details?id=com.google.android.apps.maps'));
           },

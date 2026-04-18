@@ -61,7 +61,7 @@ class ReverbService {
     required int driverId,
   }) async {
     if (_connected) {
-      _log('Already connected');
+      _log('Ya conectado');
       return;
     }
 
@@ -69,7 +69,7 @@ class ReverbService {
     _driverId = driverId;
 
     _updateStatus(WebSocketStatus.connecting);
-    _log('Connecting to: ${ApiConstants.websocketUrl}');
+    _log('Conectando a: ${ApiConstants.websocketUrl}');
 
     try {
       _channel = IOWebSocketChannel.connect(
@@ -87,9 +87,9 @@ class ReverbService {
         onDone: _onDone,
       );
 
-      _log('WebSocket channel created');
+      _log('Canal WebSocket creado');
     } catch (e, stackTrace) {
-      _log('Connection error: $e');
+      _log('Error de conexión: $e');
       debugPrint(stackTrace.toString());
       _scheduleReconnect();
     }
@@ -97,16 +97,15 @@ class ReverbService {
 
   // ================= MESSAGE HANDLER =================
   void _onMessage(dynamic message) {
-    _log('📨 RAW MESSAGE: $message');
+    _log('📨 MENSAJE RAW: $message');
 
     try {
       final data = jsonDecode(message);
       final event = data['event'];
 
-      _log('🎯 Event: $event');
-      _log('📡 Channel: ${data['channel']}');
+      _log('🎯 Evento: $event');
+      _log('📡 Canal: ${data['channel']}');
 
-      // Handle connection established
       if (event == 'pusher:connection_established') {
         final socketData = jsonDecode(data['data']);
         _socketId = socketData['socket_id'];
@@ -115,43 +114,36 @@ class ReverbService {
         _reconnectAttempts = 0;
 
         _updateStatus(WebSocketStatus.connected);
-        _log('✅ Connected with socket ID: $_socketId');
+        _log('✅ Conectado con socket ID: $_socketId');
 
         _resubscribe();
         _startPing();
         return;
       }
 
-      // Handle subscription success
       if (event == 'pusher_internal:subscription_succeeded') {
-        _log('✅ Subscribed to channel: ${data['channel']}');
+        _log('✅ Suscrito al canal: ${data['channel']}');
         return;
       }
 
-      // Handle ping
       if (event == 'pusher:ping') {
         _send({'event': 'pusher:pong'});
         return;
       }
 
-      // Handle application events
       if (event != null && data['data'] != null) {
         dynamic decodedData;
 
-        // Check if data is a string that needs parsing
         if (data['data'] is String) {
           try {
             decodedData = jsonDecode(data['data']);
-            _log('📦 Parsed string data: $decodedData');
+            _log('📦 Datos parseados: $decodedData');
           } catch (e) {
             decodedData = data['data'];
-            _log('⚠️ Could not parse data string, using as is: $e');
           }
         } else {
           decodedData = data['data'];
         }
-
-        _log('📦 App event: $event with data: $decodedData');
 
         _eventController.add({
           'event': event,
@@ -160,31 +152,30 @@ class ReverbService {
         });
       }
     } catch (e, stackTrace) {
-      _log('❌ Error parsing message: $e');
+      _log('❌ Error parseando mensaje: $e');
       debugPrint(stackTrace.toString());
     }
   }
 
   void _onError(error) {
-    _log('❌ WebSocket Error: $error');
+    _log('❌ Error WebSocket: $error');
     _handleDisconnect();
   }
 
   void _onDone() {
-    _log('🔌 WebSocket closed');
+    _log('🔌 WebSocket cerrado');
     _handleDisconnect();
   }
 
   // ================= SUBSCRIBE =================
   void subscribeToPublicChannel(String channel) {
-    // Remove any private prefix for public channels
     final publicChannel = channel.replaceFirst('private-', '');
 
     _channels.add(publicChannel);
     _private[publicChannel] = false;
 
     if (!_connected) {
-      _log('⏳ Queueing public channel subscription: $publicChannel');
+      _log('⏳ Encolando suscripción pública: $publicChannel');
       return;
     }
 
@@ -194,11 +185,10 @@ class ReverbService {
         'channel': publicChannel,
       }
     });
-    _log('📡 Subscribing to public channel: $publicChannel');
+    _log('📡 Suscribiendo a canal público: $publicChannel');
   }
 
   void subscribeToPrivateChannel(String channel) async {
-    // Ensure private prefix
     final privateChannel =
         channel.startsWith('private-') ? channel : 'private-$channel';
 
@@ -206,7 +196,7 @@ class ReverbService {
     _private[privateChannel] = true;
 
     if (!_connected) {
-      _log('⏳ Queueing private channel subscription: $privateChannel');
+      _log('⏳ Encolando suscripción privada: $privateChannel');
       return;
     }
 
@@ -219,10 +209,10 @@ class ReverbService {
         },
       );
 
-      _log('🔐 Auth response for $privateChannel: $res');
+      _log('🔐 Auth respuesta para $privateChannel: $res');
 
       if (res == null || res['auth'] == null) {
-        _log('❌ Auth failed for $privateChannel - response: $res');
+        _log('❌ Auth falló para $privateChannel');
         return;
       }
 
@@ -233,9 +223,9 @@ class ReverbService {
           'auth': res['auth'],
         }
       });
-      _log('🔒 Subscribed to private channel: $privateChannel');
+      _log('🔒 Suscrito a canal privado: $privateChannel');
     } catch (e) {
-      _log('❌ Error subscribing to $privateChannel: $e');
+      _log('❌ Error suscribiendo a $privateChannel: $e');
     }
   }
 
@@ -265,11 +255,11 @@ class ReverbService {
       'data': {'channel': cleanChannel}
     });
 
-    _log('🚫 Unsubscribed: $cleanChannel');
+    _log('🚫 Desuscrito: $cleanChannel');
   }
 
   void _resubscribe() {
-    _log('🔄 Resubscribing to ${_channels.length} channels...');
+    _log('🔄 Re-suscribiendo a ${_channels.length} canales...');
     for (final ch in _channels.toList()) {
       if (_private[ch] == true) {
         subscribeToPrivateChannel(ch);
@@ -281,7 +271,7 @@ class ReverbService {
 
   void _send(Map<String, dynamic> data) {
     final json = jsonEncode(data);
-    _log('📤 SENDING: $json');
+    _log('📤 ENVIANDO: $json');
     _channel?.sink.add(json);
   }
 
@@ -292,7 +282,7 @@ class ReverbService {
       const Duration(seconds: 30),
       (_) => _send({'event': 'pusher:ping'}),
     );
-    _log('🏓 Ping started');
+    _log('🏓 Ping iniciado');
   }
 
   void _stopPing() {
@@ -313,7 +303,7 @@ class ReverbService {
     _reconnectAttempts++;
     final delay = math.min(30, math.pow(2, _reconnectAttempts).toInt());
 
-    _log('⏱️ Reconnecting in $delay seconds (attempt $_reconnectAttempts)');
+    _log('⏱️ Reconectando en $delay segundos (intento $_reconnectAttempts)');
 
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(Duration(seconds: delay), () {
@@ -331,7 +321,7 @@ class ReverbService {
   void _updateStatus(WebSocketStatus status) {
     _status = status;
     _statusController.add(status);
-    _log('Status changed: $status');
+    _log('Estado cambiado: $status');
   }
 
   void _log(String msg) {
@@ -356,8 +346,8 @@ class ReverbService {
   }
 
   void checkSubscriptions() {
-    _log('Current subscriptions: ${_channels.toList()}');
-    _log('Connection status: $_connected');
+    _log('Suscripciones actuales: ${_channels.toList()}');
+    _log('Estado conexión: $_connected');
     _log('Socket ID: $_socketId');
   }
 
