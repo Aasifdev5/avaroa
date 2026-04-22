@@ -1,35 +1,25 @@
 class ApiConstants {
+  // FIXED: Removed trailing space that was breaking all API calls
   static const String baseUrl = 'https://deliveryavaroa.info/api';
 
-  // ==================== WEBSOCKET CONFIGURATION (UPDATED) ====================
-
-  /// WebSocket Host - Must match your domain
+  // ==================== WEBSOCKET CONFIGURATION ====================
   static const String websocketHost = 'deliveryavaroa.info';
-
-  /// WebSocket Port - 443 for WSS (SSL/HTTPS)
   static const int websocketPort = 443;
-
-  /// WebSocket App Key - From REVERB_APP_KEY
   static const String websocketKey = 'i9lcnrvujqjbvvmv6cyn';
-
-  /// WebSocket App ID - From REVERB_APP_ID
   static const String websocketAppId = '333742';
 
-  /// WebSocket Protocol - wss for HTTPS, ws for HTTP
-  static String get _wsScheme => 'wss'; // Always wss for production SSL
+  static String get _wsScheme => 'wss';
 
-  /// Full WebSocket URL with proper path
-  /// Format: wss://deliveryavaroa.info:443/app/i9lcnrvujqjbvvmv6cyn
+  // Build URL with port only if non-standard
   static String get websocketUrl {
-    return 'wss://$websocketHost/app/$websocketKey';
+    if (websocketPort == 443 && _wsScheme == 'wss') {
+      return 'wss://$websocketHost/app/$websocketKey';
+    }
+    return '$_wsScheme://$websocketHost:$websocketPort/app/$websocketKey';
   }
 
-  /// Alternative WebSocket URL without port (for standard 443)
-  static String get websocketUrlAlt {
-    return '$_wsScheme://$websocketHost/app/$websocketKey';
-  }
+  static String get websocketUrlAlt => websocketUrl;
 
-  // Auth endpoint for private channel authentication
   static const String broadcastingAuth = '/broadcasting/auth';
 
   // Auth

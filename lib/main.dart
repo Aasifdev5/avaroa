@@ -63,11 +63,13 @@ class _MyAppState extends ConsumerState<MyApp> {
 
       debugPrint('🔐 Auth token exists - Pre-loading data...');
 
+      // CRITICAL: Load profile FIRST before any other operations
       await ref.read(driverProvider.notifier).fetchProfile();
 
       final driverState = ref.read(driverProvider);
       final driverId = driverState.profile?.id;
 
+      // Load other data in parallel
       await Future.wait<void>([
         ref.read(jobProvider.notifier).fetchJobHistory(),
         ref.read(jobProvider.notifier).getActiveDelivery(),
@@ -76,9 +78,15 @@ class _MyAppState extends ConsumerState<MyApp> {
         ref.read(walletProvider.notifier).fetchWallet(),
       ]);
 
+      // CRITICAL FIX: Initialize WebSocket AFTER all data is loaded
+      // and use addPostFrameCallback to ensure UI is built
       if (driverId != null) {
-        debugPrint('🔌 Initializing WebSocket for driver: $driverId');
-        ref.read(jobProvider.notifier).initializeWebSocket(driverId);
+        debugPrint('🔌 Scheduling WebSocket init for driver: $driverId');
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(jobProvider.notifier).initializeWebSocket(driverId);
+          }
+        });
       } else {
         debugPrint('⚠️ No driver ID found, skipping WebSocket init');
       }

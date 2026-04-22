@@ -1,10 +1,9 @@
-// lib/services/api_service.dart
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mime/mime.dart';
 import 'package:http_parser/http_parser.dart';
-import '../../core/utils/dio_client.dart';
+import '../core/utils/dio_client.dart';
 
 class ApiService {
   static Dio get dio => DioClient.instance;

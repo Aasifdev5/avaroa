@@ -30,13 +30,22 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 2, vsync: this);
 
-    // Inicializar WebSocket y verificar entrega activa
+    // CRITICAL FIX: Don't re-initialize WebSocket here!
+    // It's already initialized in main.dart.
+    // Just verify connection status and refresh data.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final driverId = ref.read(driverProvider.notifier).getDriverId();
-      if (driverId != null) {
-        ref.read(jobProvider.notifier).initializeWebSocket(driverId);
+
+      // Only initialize if not already done (edge case: direct navigation)
+      final jobNotifier = ref.read(jobProvider.notifier);
+      if (driverId != null && !jobNotifier.isWebSocketInitialized) {
+        debugPrint('🔌 JobsScreen: WebSocket not initialized, initializing...');
+        jobNotifier.initializeWebSocket(driverId);
       }
-      ref.read(jobProvider.notifier).getActiveDelivery();
+
+      // Always refresh data
+      jobNotifier.getActiveDelivery();
+      jobNotifier.fetchAvailableJobs();
     });
 
     _tabController.addListener(() {
@@ -52,6 +61,8 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
+    // CRITICAL FIX: Don't dispose the provider/WebSocket here!
+    // The WebSocket should stay alive across screen navigation.
     super.dispose();
   }
 
@@ -60,6 +71,12 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
     if (state == AppLifecycleState.resumed) {
       debugPrint('🔄 App reanudada - refrescando entrega activa');
       ref.read(jobProvider.notifier).getActiveDelivery();
+
+      // Reconnect WebSocket if disconnected when app resumes
+      final driverId = ref.read(driverProvider.notifier).getDriverId();
+      if (driverId != null) {
+        ref.read(jobProvider.notifier).ensureWebSocketConnection(driverId);
+      }
     }
   }
 
@@ -83,6 +100,24 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
           unselectedLabelColor: AppColors.white70,
         ),
         actions: [
+          // Debug button - remove in production
+          IconButton(
+            icon: const Icon(Icons.bug_report),
+            onPressed: () {
+              final reverb = ReverbService();
+              debugPrint('🔍 DIAGNOSTICS: ${reverb.getDiagnostics()}');
+              debugPrint('🔍 isConnected: ${reverb.isConnected}');
+              debugPrint('🔍 isConnecting: ${reverb.isConnecting}');
+
+              // Force reconnect
+              final driverId = ref.read(driverProvider.notifier).getDriverId();
+              if (driverId != null) {
+                ref
+                    .read(jobProvider.notifier)
+                    .forceReconnectWebSocket(driverId);
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () {
@@ -101,46 +136,59 @@ class _JobsScreenState extends ConsumerState<JobsScreen>
               _buildJobHistory(context, ref, jobState),
             ],
           ),
-          // Indicador de WebSocket (sin botón)
+          // WebSocket Status Indicator
           Positioned(
             top: 8,
             right: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: jobState.isWebSocketConnected
-                    ? AppColors.success
-                    : AppColors.danger,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 4,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    jobState.isWebSocketConnected ? Icons.wifi : Icons.wifi_off,
-                    color: AppColors.white,
-                    size: 14,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    jobState.isWebSocketConnected ? 'En Vivo' : 'Offline',
-                    style: GoogleFonts.inter(
-                      color: AppColors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: _buildWebSocketIndicator(jobState),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildWebSocketIndicator(JobState jobState) {
+    return GestureDetector(
+      onTap: () {
+        // Manual reconnect on tap
+        final driverId = ref.read(driverProvider.notifier).getDriverId();
+        if (driverId != null) {
+          ref.read(jobProvider.notifier).forceReconnectWebSocket(driverId);
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: jobState.isWebSocketConnected
+              ? AppColors.success
+              : AppColors.danger,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 4,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              jobState.isWebSocketConnected ? Icons.wifi : Icons.wifi_off,
+              color: AppColors.white,
+              size: 14,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              jobState.isWebSocketConnected ? 'En Vivo' : 'Offline',
+              style: GoogleFonts.inter(
+                color: AppColors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

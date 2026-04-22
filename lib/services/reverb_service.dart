@@ -24,6 +24,7 @@ class ReverbService {
 
   WebSocketChannel? _channel;
 
+  // FIXED: Using broadcast streams properly with single controllers
   final _eventController = StreamController<Map<String, dynamic>>.broadcast();
   final _statusController = StreamController<WebSocketStatus>.broadcast();
   final _logController = StreamController<String>.broadcast();
@@ -32,10 +33,11 @@ class ReverbService {
   Stream<WebSocketStatus> get statusStream => _statusController.stream;
   Stream<String> get logs => _logController.stream;
 
-  Stream<bool> get connectionState =>
-      statusStream.map((s) => s == WebSocketStatus.connected);
+  // FIXED: Removed problematic connectionState mapped stream
+  // Instead, use direct status checks or listen to statusStream
 
   bool _connected = false;
+  bool _isConnecting = false;
   String? _socketId;
 
   String? _authToken;
@@ -46,14 +48,18 @@ class ReverbService {
 
   Timer? _reconnectTimer;
   Timer? _pingTimer;
+  Timer? _connectionTimeoutTimer;
 
   int _reconnectAttempts = 0;
+  static const int _maxReconnectAttempts = 15;
 
   WebSocketStatus _status = WebSocketStatus.disconnected;
 
   bool get isConnected => _connected;
+  bool get isConnecting => _isConnecting;
   String? get socketId => _socketId;
   List<String> get subscribedChannels => _channels.toList();
+  WebSocketStatus get currentStatus => _status;
 
   // ================= CONNECT =================
   Future<void> connect({
@@ -65,64 +71,113 @@ class ReverbService {
       return;
     }
 
+    if (_isConnecting) {
+      _log('Conexión en progreso, ignorando solicitud duplicada');
+      return;
+    }
+
+    _isConnecting = true;
     _authToken = authToken;
     _driverId = driverId;
 
+    // Cancel any pending reconnect
+    _reconnectTimer?.cancel();
+    _connectionTimeoutTimer?.cancel();
+
     _updateStatus(WebSocketStatus.connecting);
-    _log('Conectando a: ${ApiConstants.websocketUrl}');
+    _log('🔌 Conectando a: ${ApiConstants.websocketUrl}');
 
     try {
+      // Clean up existing channel
+      await _channel?.sink.close();
+      _channel = null;
+
+      // CRITICAL: Connect without Authorization header in WebSocket handshake
+      // Reverb/Pusher connects unauthenticated. Auth is done later via HTTP.
       _channel = IOWebSocketChannel.connect(
         Uri.parse(ApiConstants.websocketUrl),
-        headers: {
-          'Authorization': 'Bearer $authToken',
-          'Accept': 'application/json',
-        },
-        pingInterval: const Duration(seconds: 20),
+        pingInterval: const Duration(seconds: 30),
       );
 
       _channel!.stream.listen(
         _onMessage,
-        onError: _onError,
-        onDone: _onDone,
+        onError: (dynamic error) {
+          _log('❌ Stream error: $error');
+          _handleConnectionFailure('Stream error');
+        },
+        onDone: () {
+          _log('🔌 Stream cerrado (onDone)');
+          _handleDisconnect();
+        },
       );
 
-      _log('Canal WebSocket creado');
+      // CRITICAL: Timeout if server never sends pusher:connection_established
+      _connectionTimeoutTimer = Timer(const Duration(seconds: 15), () {
+        if (!_connected && _authToken != null) {
+          _log('⏱️ Timeout esperando handshake de Reverb');
+          _handleConnectionFailure('Handshake timeout');
+        }
+      });
     } catch (e, stackTrace) {
-      _log('Error de conexión: $e');
-      debugPrint(stackTrace.toString());
-      _scheduleReconnect();
+      _log('❌ Error creando conexión: $e');
+      if (kDebugMode) debugPrint(stackTrace.toString());
+      _handleConnectionFailure(e.toString());
     }
+  }
+
+  void _handleConnectionFailure(String reason) {
+    _connectionTimeoutTimer?.cancel();
+    _isConnecting = false;
+    _connected = false;
+    _updateStatus(WebSocketStatus.error);
+
+    // Close broken channel
+    _channel?.sink.close();
+    _channel = null;
+
+    // Always schedule reconnect, even on first failure
+    _scheduleReconnect();
   }
 
   // ================= MESSAGE HANDLER =================
   void _onMessage(dynamic message) {
-    _log('📨 MENSAJE RAW: $message');
+    _log('📨 RAW: $message');
 
     try {
-      final data = jsonDecode(message);
-      final event = data['event'];
+      final data = jsonDecode(message) as Map<String, dynamic>;
+      final event = data['event'] as String?;
 
       _log('🎯 Evento: $event');
-      _log('📡 Canal: ${data['channel']}');
 
       if (event == 'pusher:connection_established') {
-        final socketData = jsonDecode(data['data']);
-        _socketId = socketData['socket_id'];
+        try {
+          final rawData = data['data'];
+          final socketData = rawData is String
+              ? jsonDecode(rawData) as Map<String, dynamic>
+              : rawData as Map<String, dynamic>;
 
-        _connected = true;
-        _reconnectAttempts = 0;
+          _socketId = socketData['socket_id']?.toString();
 
-        _updateStatus(WebSocketStatus.connected);
-        _log('✅ Conectado con socket ID: $_socketId');
+          _connected = true;
+          _reconnectAttempts = 0;
+          _isConnecting = false;
+          _connectionTimeoutTimer?.cancel();
 
-        _resubscribe();
-        _startPing();
+          _updateStatus(WebSocketStatus.connected);
+          _log('✅ Conectado con socket ID: $_socketId');
+
+          _resubscribe();
+          _startPing();
+        } catch (e, stackTrace) {
+          _log('❌ Error en connection_established: $e');
+          if (kDebugMode) debugPrint(stackTrace.toString());
+          _handleConnectionFailure('Invalid connection data');
+        }
         return;
       }
 
       if (event == 'pusher_internal:subscription_succeeded') {
-        _log('✅ Suscrito al canal: ${data['channel']}');
+        _log('✅ Suscrito a canal: ${data['channel']}');
         return;
       }
 
@@ -133,62 +188,54 @@ class ReverbService {
 
       if (event != null && data['data'] != null) {
         dynamic decodedData;
+        final rawData = data['data'];
 
-        if (data['data'] is String) {
+        if (rawData is String) {
           try {
-            decodedData = jsonDecode(data['data']);
-            _log('📦 Datos parseados: $decodedData');
-          } catch (e) {
-            decodedData = data['data'];
+            decodedData = jsonDecode(rawData);
+          } catch (_) {
+            decodedData = rawData;
           }
         } else {
-          decodedData = data['data'];
+          decodedData = rawData;
         }
 
-        _eventController.add({
-          'event': event,
-          'channel': data['channel'],
-          'data': decodedData,
-        });
+        if (!_eventController.isClosed) {
+          _eventController.add({
+            'event': event,
+            'channel': data['channel'],
+            'data': decodedData,
+          });
+        }
       }
     } catch (e, stackTrace) {
       _log('❌ Error parseando mensaje: $e');
-      debugPrint(stackTrace.toString());
+      if (kDebugMode) debugPrint(stackTrace.toString());
     }
-  }
-
-  void _onError(error) {
-    _log('❌ Error WebSocket: $error');
-    _handleDisconnect();
-  }
-
-  void _onDone() {
-    _log('🔌 WebSocket cerrado');
-    _handleDisconnect();
   }
 
   // ================= SUBSCRIBE =================
   void subscribeToPublicChannel(String channel) {
-    final publicChannel = channel.replaceFirst('private-', '');
+    if (channel.startsWith('private-') || channel.startsWith('presence-')) {
+      _log('⚠️ Canal privado/presence enviado como público: $channel');
+    }
 
-    _channels.add(publicChannel);
-    _private[publicChannel] = false;
+    _channels.add(channel);
+    _private[channel] = false;
 
     if (!_connected) {
-      _log('⏳ Encolando suscripción pública: $publicChannel');
+      _log('⏳ Encolando suscripción pública: $channel');
       return;
     }
 
     _send({
       'event': 'pusher:subscribe',
-      'data': {
-        'channel': publicChannel,
-      }
+      'data': {'channel': channel}
     });
-    _log('📡 Suscribiendo a canal público: $publicChannel');
+    _log('📡 Suscribiendo a canal público: $channel');
   }
 
-  void subscribeToPrivateChannel(String channel) async {
+  Future<void> subscribeToPrivateChannel(String channel) async {
     final privateChannel =
         channel.startsWith('private-') ? channel : 'private-$channel';
 
@@ -250,15 +297,19 @@ class ReverbService {
     _channels.remove(cleanChannel);
     _private.remove(cleanChannel);
 
-    _send({
-      'event': 'pusher:unsubscribe',
-      'data': {'channel': cleanChannel}
-    });
+    if (_connected) {
+      _send({
+        'event': 'pusher:unsubscribe',
+        'data': {'channel': cleanChannel}
+      });
+    }
 
     _log('🚫 Desuscrito: $cleanChannel');
   }
 
   void _resubscribe() {
+    if (_channels.isEmpty) return;
+
     _log('🔄 Re-suscribiendo a ${_channels.length} canales...');
     for (final ch in _channels.toList()) {
       if (_private[ch] == true) {
@@ -270,9 +321,18 @@ class ReverbService {
   }
 
   void _send(Map<String, dynamic> data) {
-    final json = jsonEncode(data);
-    _log('📤 ENVIANDO: $json');
-    _channel?.sink.add(json);
+    if (_channel == null) {
+      _log('⚠️ No se puede enviar: canal nulo');
+      return;
+    }
+
+    try {
+      final json = jsonEncode(data);
+      _log('📤 ENVIANDO: $json');
+      _channel!.sink.add(json);
+    } catch (e) {
+      _log('❌ Error enviando: $e');
+    }
   }
 
   // ================= PING =================
@@ -280,7 +340,11 @@ class ReverbService {
     _pingTimer?.cancel();
     _pingTimer = Timer.periodic(
       const Duration(seconds: 30),
-      (_) => _send({'event': 'pusher:ping'}),
+      (_) {
+        if (_connected) {
+          _send({'event': 'pusher:ping'});
+        }
+      },
     );
     _log('🏓 Ping iniciado');
   }
@@ -289,30 +353,51 @@ class ReverbService {
     _pingTimer?.cancel();
   }
 
-  // ================= DISCONNECT =================
+  // ================= DISCONNECT & RECONNECT =================
   void _handleDisconnect() {
-    if (!_connected) return;
-
-    _connected = false;
-    _updateStatus(WebSocketStatus.disconnected);
+    _connectionTimeoutTimer?.cancel();
     _stopPing();
-    _scheduleReconnect();
+
+    final wasConnected = _connected;
+    _connected = false;
+    _isConnecting = false;
+    _socketId = null;
+
+    if (wasConnected) {
+      _updateStatus(WebSocketStatus.disconnected);
+    }
+
+    // Always schedule reconnect if we have credentials
+    if (_authToken != null && _driverId != null) {
+      _scheduleReconnect();
+    }
   }
 
   void _scheduleReconnect() {
-    _reconnectAttempts++;
-    final delay = math.min(30, math.pow(2, _reconnectAttempts).toInt());
+    if (_reconnectAttempts >= _maxReconnectAttempts) {
+      _log('🚫 Máximo reintentos alcanzado ($_maxReconnectAttempts)');
+      _updateStatus(WebSocketStatus.error);
+      return;
+    }
 
-    _log('⏱️ Reconectando en $delay segundos (intento $_reconnectAttempts)');
+    _reconnectAttempts++;
+    // Exponential backoff: 1s, 2s, 4s, 8s... max 30s
+    final delay = math.min(
+      30,
+      math.pow(2, math.min(_reconnectAttempts - 1, 5)).toInt(),
+    );
+
+    _log(
+        '⏱️ Reconectando en ${delay}s (intento $_reconnectAttempts/$_maxReconnectAttempts)');
 
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(Duration(seconds: delay), () {
-      if (_authToken != null && _driverId != null) {
+      if (_authToken != null &&
+          _driverId != null &&
+          !_connected &&
+          !_isConnecting) {
         _updateStatus(WebSocketStatus.reconnecting);
-        connect(
-          authToken: _authToken!,
-          driverId: _driverId!,
-        );
+        connect(authToken: _authToken!, driverId: _driverId!);
       }
     });
   }
@@ -320,20 +405,25 @@ class ReverbService {
   // ================= STATUS =================
   void _updateStatus(WebSocketStatus status) {
     _status = status;
-    _statusController.add(status);
+    if (!_statusController.isClosed) {
+      _statusController.add(status);
+    }
     _log('Estado cambiado: $status');
   }
 
   void _log(String msg) {
     final logMsg = '[WS ${DateTime.now().toIso8601String()}] $msg';
-    debugPrint(logMsg);
-    _logController.add(logMsg);
+    if (kDebugMode) debugPrint(logMsg);
+    if (!_logController.isClosed) {
+      _logController.add(logMsg);
+    }
   }
 
   // ================= DIAGNOSTICS =================
   Map<String, dynamic> getDiagnostics() {
     return {
       'isConnected': _connected,
+      'isConnecting': _isConnecting,
       'socketId': _socketId,
       'subscribedChannels': _channels.toList(),
       'privateChannels':
@@ -346,32 +436,33 @@ class ReverbService {
   }
 
   void checkSubscriptions() {
-    _log('Suscripciones actuales: ${_channels.toList()}');
-    _log('Estado conexión: $_connected');
+    _log('Suscripciones: ${_channels.toList()}');
+    _log('Conectado: $_connected');
     _log('Socket ID: $_socketId');
   }
 
-  // ================= DISPOSE =================
-  void dispose() {
-    _connected = false;
-    _stopPing();
-    _reconnectTimer?.cancel();
-    _channel?.sink.close();
-
-    _eventController.close();
-    _statusController.close();
-    _logController.close();
-  }
-
-  Map<String, dynamic> checkConnection() {
-    return getDiagnostics();
-  }
-
+  // ================= LIFECYCLE =================
+  /// Soft disconnect. Keeps stream controllers alive for reuse.
   void disconnect() {
-    _connected = false;
-    _channel?.sink.close();
-    _stopPing();
+    _log('Desconectando (soft)...');
     _reconnectTimer?.cancel();
+    _connectionTimeoutTimer?.cancel();
+    _stopPing();
+    _channel?.sink.close();
+    _channel = null;
+    _connected = false;
+    _isConnecting = false;
+    _socketId = null;
     _updateStatus(WebSocketStatus.disconnected);
   }
+
+  /// Hard destroy. Only call on app termination.
+  void destroy() {
+    disconnect();
+    if (!_eventController.isClosed) _eventController.close();
+    if (!_statusController.isClosed) _statusController.close();
+    if (!_logController.isClosed) _logController.close();
+  }
+
+  Map<String, dynamic> checkConnection() => getDiagnostics();
 }
