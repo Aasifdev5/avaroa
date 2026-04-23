@@ -51,7 +51,6 @@ class _PodScreenState extends ConsumerState<PodScreen> {
     super.dispose();
   }
 
-  // Get current GPS location
   Future<void> _getCurrentLocation() async {
     setState(() => _locationLoading = true);
     try {
@@ -263,7 +262,6 @@ class _PodScreenState extends ConsumerState<PodScreen> {
     }
   }
 
-  // FIXED: Now includes location data
   Future<void> _submitCompletion() async {
     final photoPaths = _photos.map((photo) => photo.path).toList();
 
@@ -283,8 +281,13 @@ class _PodScreenState extends ConsumerState<PodScreen> {
           );
 
       if (mounted) {
+        // Force refresh of active delivery status
+        await ref.read(jobProvider.notifier).getActiveDelivery();
+
+        // Close all dialogs and screens
         Navigator.pop(context); // Close POD
         Navigator.pop(context); // Close ActiveJob
+
         _showSuccessDialog();
       }
     } catch (e) {
@@ -325,7 +328,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Great job! You have successfully completed the delivery.',
+              'Great job! You are now ready for the next delivery.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
@@ -334,7 +337,12 @@ class _PodScreenState extends ConsumerState<PodScreen> {
         actions: [
           CustomButton(
             text: 'Continue',
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              Navigator.pop(context); // Close dialog
+              // Navigate back to jobs screen
+              Navigator.pushNamedAndRemoveUntil(
+                  context, '/jobs', (route) => false);
+            },
           ),
         ],
       ),
@@ -378,8 +386,6 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
             const SizedBox(height: 24),
-
-            // Location Status Indicator
             if (_locationLoading)
               Container(
                 padding: const EdgeInsets.all(12),
@@ -459,10 +465,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                   ],
                 ),
               ),
-
             const SizedBox(height: 24),
-
-            // Photos
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -484,7 +487,6 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               ],
             ),
             const SizedBox(height: 12),
-
             if (_photos.isNotEmpty)
               SizedBox(
                 height: 100,
@@ -530,9 +532,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                   },
                 ),
               ),
-
             const SizedBox(height: 12),
-
             GestureDetector(
               onTap: _photos.length < 5 ? _showImageSourceDialog : null,
               child: Container(
@@ -574,10 +574,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 24),
-
-            // Receiver Name
             Text(
               'Receiver Name',
               style: GoogleFonts.inter(
@@ -599,10 +596,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                 prefixIcon: const Icon(Icons.person_outline),
               ),
             ),
-
             const SizedBox(height: 24),
-
-            // Signature
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -625,7 +619,6 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               ],
             ),
             const SizedBox(height: 8),
-
             GestureDetector(
               onTap: _showSignatureDialog,
               child: Container(
@@ -671,10 +664,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                           ),
               ),
             ),
-
             const SizedBox(height: 24),
-
-            // Submit Button
             Consumer(builder: (context, ref, child) {
               final isSubmitting = ref.watch(jobProvider).isLoading;
               return CustomButton(

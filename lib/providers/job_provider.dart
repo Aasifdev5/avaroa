@@ -70,13 +70,8 @@ class JobNotifier extends StateNotifier<JobState> {
   String? _authToken;
   bool _isWebSocketInitialized = false;
 
-  // ==================== WEBSOCKET STATE GETTERS ====================
-
   bool get isWebSocketInitialized => _isWebSocketInitialized;
-
   bool get isWebSocketConnected => _reverb.isConnected;
-
-  // ==================== GESTIÓN DE NOTIFICACIONES ====================
 
   int get unreadCount => state.notifications.where((n) => !n.isRead).length;
 
@@ -122,8 +117,6 @@ class JobNotifier extends StateNotifier<JobState> {
     );
   }
 
-  // ==================== CICLO DE VIDA WEBSOCKET ====================
-
   void initializeWebSocket(int driverId) {
     if (_isWebSocketInitialized && _reverb.isConnected) {
       debugPrint('🔌 WebSocket already initialized and connected');
@@ -133,18 +126,15 @@ class JobNotifier extends StateNotifier<JobState> {
     _currentDriverId = driverId;
     _isWebSocketInitialized = true;
 
-    // Prevent duplicate listeners - cancel old ones first
     _statusSubscription?.cancel();
     _webSocketSubscription?.cancel();
     _connectionMonitorTimer?.cancel();
 
-    // FIXED: Listen to status stream directly from _reverb's broadcast controller
     _statusSubscription = _reverb.statusStream.listen((status) {
       final connected = status == WebSocketStatus.connected;
       debugPrint(
           '🔌 WebSocket status changed: $status -> connected=$connected');
 
-      // Only update state if changed to avoid unnecessary rebuilds
       if (state.isWebSocketConnected != connected) {
         state = state.copyWith(isWebSocketConnected: connected);
       }
@@ -162,7 +152,6 @@ class JobNotifier extends StateNotifier<JobState> {
       _handleWebSocketEvent(event);
     });
 
-    // Start connection if not already connected/connecting
     if (!_reverb.isConnected && !_reverb.isConnecting) {
       _connectWebSocket(driverId);
     } else if (_reverb.isConnected) {
@@ -172,7 +161,6 @@ class JobNotifier extends StateNotifier<JobState> {
     _startConnectionMonitor();
   }
 
-  // Ensure connection without re-initializing everything
   void ensureWebSocketConnection(int driverId) {
     if (_reverb.isConnected) {
       debugPrint('🔌 WebSocket already connected');
@@ -189,7 +177,6 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // Force reconnect for manual retry
   void forceReconnectWebSocket(int driverId) {
     debugPrint('🔌 Force reconnecting WebSocket...');
     _reverb.disconnect();
@@ -199,14 +186,12 @@ class JobNotifier extends StateNotifier<JobState> {
   void _startConnectionMonitor() {
     _connectionMonitorTimer?.cancel();
     _connectionMonitorTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      // Sync state with actual connection status
       final actualConnected = _reverb.isConnected;
       if (state.isWebSocketConnected != actualConnected) {
         debugPrint('🔌 [Monitor] Syncing state: connected=$actualConnected');
         state = state.copyWith(isWebSocketConnected: actualConnected);
       }
 
-      // Reconnect if needed
       if (!actualConnected &&
           !_reverb.isConnecting &&
           _currentDriverId != null &&
@@ -578,12 +563,15 @@ class JobNotifier extends StateNotifier<JobState> {
 
   void _handleTripCompleted(dynamic data) {
     try {
+      debugPrint('🎉🎉🎉 TRIP COMPLETED EVENT RECEIVED!');
+
       Map<String, dynamic> actualData;
       if (data is String) {
         actualData = jsonDecode(data);
       } else if (data is Map) {
         actualData = Map<String, dynamic>.from(data);
       } else {
+        debugPrint('❌ Unknown data type in trip completed');
         return;
       }
 
@@ -591,10 +579,9 @@ class JobNotifier extends StateNotifier<JobState> {
       final driverId = actualData['driver_id'];
 
       debugPrint('✅ Trip $tripId completed by driver $driverId');
+      debugPrint('🔍 Current active job: ${state.activeJob?.id}');
 
-      if (tripId != null &&
-          state.activeJob != null &&
-          state.activeJob!.id == tripId) {
+      if (tripId != null && state.activeJob?.id == tripId) {
         final completedJob = state.activeJob!.copyWith(
           status: JobStatus.delivered,
           deliveredAt: DateTime.now(),
@@ -613,19 +600,43 @@ class JobNotifier extends StateNotifier<JobState> {
         state = state.copyWith(
           activeJob: null,
           jobHistory: [completedJob, ...state.jobHistory],
+          clearActiveJob: true,
           notifications: [notification, ...state.notifications],
         );
 
         _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
-      }
 
-      if (tripId != null && state.availableOffers.any((o) => o.id == tripId)) {
+        debugPrint('🔄 Forcing refresh of available jobs after completion...');
+        _refreshAvailableJobsAfterCompletion();
+      } else if (tripId != null &&
+          state.availableOffers.any((o) => o.id == tripId)) {
         final updated =
             state.availableOffers.where((o) => o.id != tripId).toList();
         state = state.copyWith(availableOffers: updated);
       }
     } catch (e) {
       debugPrint('❌ Error in trip completed: $e');
+    }
+  }
+
+  Future<void> _refreshAvailableJobsAfterCompletion() async {
+    try {
+      debugPrint('🔄 Refreshing available jobs after trip completion...');
+      await ApiService.initialize();
+      final response = await ApiService.get(ApiConstants.deliveriesAvailable);
+
+      if (response['success'] == true) {
+        final List<dynamic> deliveries = response['deliveries'] ?? [];
+        final offers = deliveries.map((d) => _parseJobOfferFromApi(d)).toList();
+
+        state = state.copyWith(availableOffers: offers);
+        debugPrint(
+            '✅ Refreshed ${offers.length} available jobs after completion');
+      } else {
+        debugPrint('⚠️ Failed to refresh available jobs after completion');
+      }
+    } catch (e) {
+      debugPrint('❌ Error refreshing available jobs after completion: $e');
     }
   }
 
@@ -669,10 +680,9 @@ class JobNotifier extends StateNotifier<JobState> {
       createdAt: createdAt,
       estimatedFare: _toDouble(pricing['estimated_fare']),
       distance: null,
+      customerNote: job['customer_note'] ?? customer['note'],
     );
   }
-
-  // ==================== MÉTODOS API ====================
 
   Future<void> fetchAvailableJobs() async {
     debugPrint('🚀 fetchAvailableJobs()');
@@ -913,11 +923,16 @@ class JobNotifier extends StateNotifier<JobState> {
           activeJob: null,
           jobHistory: [completedJob, ...state.jobHistory],
           isLoading: false,
+          clearActiveJob: true,
           notifications: [notification, ...state.notifications],
         );
       }
 
       _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
+
+      debugPrint('🔄 Refreshing available jobs after API completion...');
+      await fetchAvailableJobs();
+
       debugPrint('✅ Entrega completada: $tripId');
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -1037,8 +1052,6 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
-  // ==================== PARSERS ====================
-
   JobOffer _parseJobOfferFromApi(dynamic d) {
     DateTime createdAt;
     try {
@@ -1079,6 +1092,7 @@ class JobNotifier extends StateNotifier<JobState> {
       createdAt: createdAt,
       estimatedFare: _toDouble(d['estimated_fare'] ?? d['estimatedFare']),
       distance: _toDouble(d['distance']),
+      customerNote: d['customer_note'] ?? d['note'],
     );
   }
 
@@ -1277,10 +1291,7 @@ class JobNotifier extends StateNotifier<JobState> {
     _webSocketSubscription?.cancel();
     _statusSubscription?.cancel();
     _connectionMonitorTimer?.cancel();
-
-    // Don't destroy singleton, just disconnect softly
     _reverb.disconnect();
-
     super.dispose();
   }
 }

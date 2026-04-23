@@ -1,4 +1,3 @@
-// lib/data/models/job_model.dart
 import 'package:intl/intl.dart';
 import '../../core/enums/app_enums.dart';
 
@@ -185,6 +184,7 @@ class JobOffer {
   final DateTime createdAt;
   final double? estimatedFare;
   final double? distance;
+  final String? customerNote; // ADDED for customer instructions
 
   JobOffer({
     required this.id,
@@ -204,6 +204,7 @@ class JobOffer {
     required this.createdAt,
     this.estimatedFare,
     this.distance,
+    this.customerNote,
   });
 
   String get formattedEstimatedFare {

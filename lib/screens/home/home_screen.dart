@@ -24,27 +24,57 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(driverProvider.notifier).fetchProfile();
-      ref.read(earningsProvider.notifier).loadEarnings();
-      ref.read(jobProvider.notifier).getActiveDelivery();
-      ref.read(jobProvider.notifier).fetchJobHistory();
-      ref.read(driverProvider.notifier).fetchStats();
+      _loadInitialData();
     });
   }
 
-  Future<void> _onRefresh() async {
+  void _loadInitialData() {
+    final jobNotifier = ref.read(jobProvider.notifier);
+
+    ref.read(driverProvider.notifier).fetchProfile();
+    ref.read(earningsProvider.notifier).loadEarnings();
+    jobNotifier.getActiveDelivery();
+    jobNotifier.fetchJobHistory();
+    ref.read(driverProvider.notifier).fetchStats();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      debugPrint('🔄 HomeScreen: App resumed - refreshing data');
+      _refreshAllData();
+    }
+  }
+
+  Future<void> _refreshAllData() async {
+    debugPrint('🔄 Refreshing all home screen data...');
     await Future.wait([
       ref.read(driverProvider.notifier).fetchProfile(),
       ref.read(earningsProvider.notifier).refreshEarnings(),
       ref.read(jobProvider.notifier).getActiveDelivery(),
       ref.read(jobProvider.notifier).fetchJobHistory(),
       ref.read(driverProvider.notifier).fetchStats(),
+      ref.read(jobProvider.notifier).fetchAvailableJobs(),
     ]);
+    debugPrint('✅ All home screen data refreshed');
+  }
+
+  Future<void> _onRefresh() async {
+    await _refreshAllData();
   }
 
   @override
@@ -52,6 +82,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final driverState = ref.watch(driverProvider);
     final earningsState = ref.watch(earningsProvider);
     final jobState = ref.watch(jobProvider);
+
+    // Listen for real-time updates
+    ref.listen(jobProvider, (previous, next) {
+      if (previous?.activeJob?.id != next.activeJob?.id) {
+        debugPrint(
+            '🔄 Active job changed in real-time: ${next.activeJob?.id ?? 'null'}');
+        // Refresh stats when active job changes
+        if (mounted) {
+          ref.read(driverProvider.notifier).fetchStats();
+          ref.read(earningsProvider.notifier).refreshEarnings();
+        }
+      }
+
+      if (previous?.jobHistory.length != next.jobHistory.length) {
+        debugPrint('🔄 Job history updated in real-time');
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppColors.light,
@@ -296,7 +343,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     color: AppColors.dark),
               ),
               TextButton(
-                onPressed: () {},
+                onPressed: () {
+                  // Navigate to full history
+                },
                 child: Text(
                   'Ver Todo',
                   style: GoogleFonts.inter(
@@ -309,15 +358,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           if (history.isEmpty)
             _buildEmptyState()
           else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: history.take(3).length,
-              separatorBuilder: (context, index) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final job = history[index];
-                return _buildActivityItem(job);
-              },
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                key: ValueKey(history.length),
+                itemCount: history.take(3).length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final job = history[index];
+                  return _buildActivityItem(job);
+                },
+              ),
             ),
         ],
       ),
@@ -342,11 +396,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.brandBlue.withOpacity(0.1),
+              color: job.status == JobStatus.delivered
+                  ? AppColors.success.withOpacity(0.1)
+                  : AppColors.brandBlue.withOpacity(0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.check_circle_outline,
-                color: AppColors.brandBlue, size: 20),
+            child: Icon(
+              job.status == JobStatus.delivered
+                  ? Icons.check_circle_outline
+                  : Icons.local_shipping,
+              color: job.status == JobStatus.delivered
+                  ? AppColors.success
+                  : AppColors.brandBlue,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -380,9 +443,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               Text(
-                'Completado',
+                job.status == JobStatus.delivered ? 'Completado' : 'Cancelado',
                 style: GoogleFonts.inter(
-                    fontSize: 10, color: AppColors.brandBlue.withOpacity(0.7)),
+                    fontSize: 10,
+                    color: job.status == JobStatus.delivered
+                        ? AppColors.success.withOpacity(0.7)
+                        : AppColors.danger.withOpacity(0.7)),
               ),
             ],
           ),
@@ -437,7 +503,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return GestureDetector(
       onTap: () => Navigator.push(context,
-          MaterialPageRoute(builder: (context) => const ActiveJobScreen())),
+              MaterialPageRoute(builder: (context) => const ActiveJobScreen()))
+          .then((_) {
+        // Refresh data when returning from ActiveJobScreen
+        _refreshAllData();
+      }),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         padding: const EdgeInsets.all(20),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_config.dart';
 import '../../data/models/job_model.dart';
@@ -62,6 +63,192 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
   void dispose() {
     _timer.cancel();
     super.dispose();
+  }
+
+  // ==================== MAP NAVIGATION METHODS ====================
+
+  Future<void> _openNavigation(
+      double lat, double lng, String address, String type) async {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Abrir Navegación - $type',
+              style: GoogleFonts.inter(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              address,
+              style: GoogleFonts.inter(
+                color: AppColors.surface,
+                fontSize: 14,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            Divider(color: Colors.grey.shade200),
+
+            // Google Maps Option
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.map, color: Colors.blue, size: 24),
+              ),
+              title: Text(
+                'Google Maps',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                'Abrir en Google Maps',
+                style:
+                    GoogleFonts.inter(fontSize: 12, color: AppColors.surface),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _openGoogleMaps(lat, lng);
+              },
+            ),
+
+            // Waze Option
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade700.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.navigation,
+                    color: Colors.blue.shade700, size: 24),
+              ),
+              title: Text(
+                'Waze',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                'Abrir en Waze',
+                style:
+                    GoogleFonts.inter(fontSize: 12, color: AppColors.surface),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _openWaze(lat, lng);
+              },
+            ),
+
+            // Apple Maps (iOS only)
+            if (Theme.of(context).platform == TargetPlatform.iOS)
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.map, color: Colors.grey, size: 24),
+                ),
+                title: Text(
+                  'Apple Maps',
+                  style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Abrir en Apple Maps',
+                  style:
+                      GoogleFonts.inter(fontSize: 12, color: AppColors.surface),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openAppleMaps(lat, lng);
+                },
+              ),
+
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                'Cancelar',
+                style: GoogleFonts.inter(color: AppColors.surface),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openGoogleMaps(double lat, double lng) async {
+    final urls = [
+      'google.navigation:q=$lat,$lng',
+      'comgooglemaps://?daddr=$lat,$lng&directionsmode=driving',
+      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
+    ];
+
+    for (final url in urls) {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        final result =
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (result) return;
+      }
+    }
+    _showMapError('Google Maps');
+  }
+
+  Future<void> _openWaze(double lat, double lng) async {
+    final urls = [
+      'waze://?ll=$lat,$lng&navigate=yes',
+      'https://waze.com/ul?ll=$lat,$lng&navigate=yes',
+    ];
+
+    for (final url in urls) {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        final result =
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (result) return;
+      }
+    }
+    _showMapError('Waze');
+  }
+
+  Future<void> _openAppleMaps(double lat, double lng) async {
+    final url = 'https://maps.apple.com/?daddr=$lat,$lng&dirflg=d';
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      _showMapError('Apple Maps');
+    }
+  }
+
+  void _showMapError(String appName) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('No se pudo abrir $appName. ¿Está instalado?'),
+        backgroundColor: AppColors.danger,
+        action: SnackBarAction(
+          label: 'Instalar',
+          textColor: AppColors.white,
+          onPressed: () {
+            launchUrl(
+                Uri.parse('market://details?id=com.google.android.apps.maps'));
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -149,20 +336,143 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                _buildLocationRow(
+                // Pickup Location with Map Button
+                _buildLocationRowWithMap(
                   Icons.location_on,
                   'Recojo',
                   widget.offer.pickupAddress,
                   AppColors.brandBlue,
+                  widget.offer.pickupLat,
+                  widget.offer.pickupLng,
                 ),
                 const SizedBox(height: 12),
-                _buildLocationRow(
+
+                // Delivery Location with Map Button
+                _buildLocationRowWithMap(
                   Icons.flag,
                   'Entrega',
                   widget.offer.deliveryAddress,
                   AppColors.success,
+                  widget.offer.deliveryLat,
+                  widget.offer.deliveryLng,
                 ),
+
+                // Fare breakdown section
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(12),
+                    border:
+                        Border.all(color: AppColors.success.withOpacity(0.2)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Tarifa Estimada:',
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.dark,
+                        ),
+                      ),
+                      Text(
+                        '${widget.offer.formattedEstimatedFare} ${AppConfig.currency}',
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Distance info if available
+                if (widget.offer.distance != null &&
+                    widget.offer.distance! > 0) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.light,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.route,
+                                color: AppColors.brandBlue, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Distancia:',
+                              style: GoogleFonts.inter(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.dark,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          widget.offer.formattedDistance,
+                          style: GoogleFonts.inter(
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.brandBlue,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                // Customer Note Section
+                if (widget.offer.customerNote != null &&
+                    widget.offer.customerNote!.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.light,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: AppColors.brandBlue.withOpacity(0.2)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.message_outlined,
+                            color: AppColors.brandBlue, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Nota del Cliente',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.brandBlue,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.offer.customerNote!,
+                                style: GoogleFonts.inter(fontSize: 14),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
                 const Divider(height: 32),
+
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
@@ -237,6 +547,67 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
     ).animate().fadeIn().slideX();
   }
 
+  Widget _buildLocationRowWithMap(
+    IconData icon,
+    String label,
+    String address,
+    Color color,
+    double lat,
+    double lng,
+  ) {
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: color),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: AppColors.surface,
+                ),
+              ),
+              Text(
+                address,
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        // Map Button
+        if (lat != 0 && lng != 0)
+          GestureDetector(
+            onTap: () => _openNavigation(lat, lng, address, label),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.map_outlined,
+                color: color,
+                size: 20,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Future<void> _acceptJob() async {
     try {
       await ref.read(jobProvider.notifier).acceptJob(widget.offer.id);
@@ -269,48 +640,6 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
         ),
       );
     }
-  }
-
-  Widget _buildLocationRow(
-    IconData icon,
-    String label,
-    String address,
-    Color color,
-  ) {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: color),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: AppColors.surface,
-                ),
-              ),
-              Text(
-                address,
-                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 
   Widget _buildInfoItem(IconData icon, String value, String label) {
