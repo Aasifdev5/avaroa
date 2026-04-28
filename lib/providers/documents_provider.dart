@@ -1,6 +1,6 @@
-// lib/providers/document_provider.dart
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../core/constants/api_constants.dart';
 import '../core/utils/dio_client.dart';
 import '../core/utils/file_picker_helper.dart';
@@ -50,7 +50,7 @@ class DriverDocument {
       expiryDate: expiryDate ?? this.expiryDate,
       rejectionReason: rejectionReason ?? this.rejectionReason,
       uploadedAt: uploadedAt ?? this.uploadedAt,
-      pendingFile: pendingFile ?? this.pendingFile,
+      pendingFile: pendingFile,
     );
   }
 
@@ -62,8 +62,11 @@ class DriverDocument {
 
 class DocumentState {
   final List<DriverDocument> documents;
+
   final bool isLoading;
   final bool isUploading;
+
+  final String? uploadingDocumentId; // ✅ FIXED
   final String? error;
   final String? uploadProgress;
 
@@ -71,6 +74,7 @@ class DocumentState {
     this.documents = const [],
     this.isLoading = false,
     this.isUploading = false,
+    this.uploadingDocumentId,
     this.error,
     this.uploadProgress,
   });
@@ -79,6 +83,7 @@ class DocumentState {
     List<DriverDocument>? documents,
     bool? isLoading,
     bool? isUploading,
+    String? uploadingDocumentId,
     String? error,
     String? uploadProgress,
   }) {
@@ -86,15 +91,18 @@ class DocumentState {
       documents: documents ?? this.documents,
       isLoading: isLoading ?? this.isLoading,
       isUploading: isUploading ?? this.isUploading,
+      uploadingDocumentId: uploadingDocumentId,
       error: error,
-      uploadProgress: uploadProgress ?? this.uploadProgress,
+      uploadProgress: uploadProgress,
     );
   }
 
   int get verifiedCount => documents.where((d) => d.isVerified).length;
+
   int get totalCount => documents.length;
+
   double get completionPercentage =>
-      totalCount > 0 ? verifiedCount / totalCount : 0.0;
+      totalCount == 0 ? 0 : verifiedCount / totalCount;
 }
 
 class DocumentNotifier extends StateNotifier<DocumentState> {
@@ -108,7 +116,6 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
         return DocumentStatus.verified;
       case 'rejected':
         return DocumentStatus.rejected;
-      case 'pending':
       default:
         return DocumentStatus.pending;
     }
@@ -118,158 +125,132 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
     state = state.copyWith(isLoading: true, error: null);
 
     try {
-      final response = await _dio.get(ApiConstants.driverDocuments);
+      final res = await _dio.get(ApiConstants.driverDocuments);
 
-      if (response.data['success'] == true) {
-        final List<dynamic> data = response.data['data'] ?? [];
-        final documents = data
-            .map((json) => DriverDocument(
-                  id: json['id'].toString(),
-                  type: json['type'] ?? '',
-                  name: json['name'] ?? 'Documento',
-                  status: _mapStatus(json['status']),
-                  url: json['url'],
-                  expiryDate: json['expiryDate'] != null
-                      ? DateTime.parse(json['expiryDate'])
-                      : null,
-                  rejectionReason: json['rejectionReason'],
-                  uploadedAt: json['uploadedAt'] != null
-                      ? DateTime.parse(json['uploadedAt'])
-                      : null,
-                ))
-            .toList();
+      if (res.data['success'] == true) {
+        final List data = res.data['data'] ?? [];
+
+        final docs = data.map((json) {
+          return DriverDocument(
+            id: json['id'].toString(),
+            type: json['type'] ?? '',
+            name: json['name'] ?? 'Documento',
+            status: _mapStatus(json['status']),
+            url: json['url'],
+            expiryDate: json['expiryDate'] != null
+                ? DateTime.tryParse(json['expiryDate'])
+                : null,
+            rejectionReason: json['rejectionReason'],
+            uploadedAt: json['uploadedAt'] != null
+                ? DateTime.tryParse(json['uploadedAt'])
+                : null,
+          );
+        }).toList();
 
         state = state.copyWith(
-          documents: documents,
+          documents: docs,
           isLoading: false,
         );
       } else {
         state = state.copyWith(
           isLoading: false,
-          error: response.data['message'] ?? 'Error al cargar documentos',
+          error: res.data['message'] ?? 'Error loading documents',
         );
       }
-    } on DioException catch (e) {
+    } catch (e) {
       state = state.copyWith(
         isLoading: false,
-        error: _parseError(e),
+        error: e.toString(),
       );
     }
   }
 
-  void setPendingFile(String documentId, PickedFile file) {
+  void setPendingFile(String id, PickedFile file) {
     state = state.copyWith(
-      documents: state.documents.map((doc) {
-        if (doc.id == documentId) {
-          return doc.copyWith(pendingFile: file);
-        }
-        return doc;
+      documents: state.documents.map((d) {
+        return d.id == id ? d.copyWith(pendingFile: file) : d;
       }).toList(),
     );
   }
 
-  void removePendingFile(String documentId) {
+  void removePendingFile(String id) {
     state = state.copyWith(
-      documents: state.documents.map((doc) {
-        if (doc.id == documentId) {
-          return doc.copyWith(pendingFile: null);
-        }
-        return doc;
+      documents: state.documents.map((d) {
+        return d.id == id ? d.copyWith(pendingFile: null) : d;
       }).toList(),
     );
   }
 
-  Future<bool> uploadDocument(String documentId, {DateTime? expiryDate}) async {
-    final doc = state.documents.firstWhere((d) => d.id == documentId);
+  Future<bool> uploadDocument(
+    String id, {
+    DateTime? expiryDate,
+  }) async {
+    final doc = state.documents.firstWhere((e) => e.id == id);
+
     if (doc.pendingFile == null) return false;
 
-    state = state.copyWith(isUploading: true, uploadProgress: 'Preparando...');
+    state = state.copyWith(
+      isUploading: true,
+      uploadingDocumentId: id, // ✅ FIXED
+      uploadProgress: '0%',
+    );
 
     try {
       final formData = FormData.fromMap({
         'type': doc.type,
-        'document': await MultipartFile.fromFile(
-          doc.pendingFile!.path,
-          filename: doc.pendingFile!.name,
-          contentType: DioMediaType.parse(
-            doc.pendingFile!.mimeType ?? 'application/octet-stream',
-          ),
-        ),
+        'document': await MultipartFile.fromFile(doc.pendingFile!.path),
         if (expiryDate != null)
           'expiry_date': expiryDate.toIso8601String().split('T')[0],
       });
 
-      final response = await _dio.post(
+      final res = await _dio.post(
         ApiConstants.driverDocumentsUpload,
         data: formData,
         onSendProgress: (sent, total) {
-          final progress = (sent / total * 100).toStringAsFixed(0);
-          state = state.copyWith(uploadProgress: 'Subiendo $progress%');
+          final p = ((sent / total) * 100).toStringAsFixed(0);
+          state = state.copyWith(uploadProgress: '$p%');
         },
       );
 
-      if (response.data['success'] == true) {
-        final data = response.data['data'];
+      if (res.data['success'] == true) {
+        final data = res.data['data'];
 
         state = state.copyWith(
           isUploading: false,
+          uploadingDocumentId: null,
           uploadProgress: null,
           documents: state.documents.map((d) {
-            if (d.id == documentId) {
-              return d.copyWith(
-                id: data['id'].toString(),
-                status: _mapStatus(data['status']),
-                url: data['url'],
-                pendingFile: null,
-              );
-            }
-            return d;
+            return d.id == id
+                ? d.copyWith(
+                    id: data['id'].toString(),
+                    status: _mapStatus(data['status']),
+                    url: data['url'],
+                    pendingFile: null,
+                  )
+                : d;
           }).toList(),
         );
+
         return true;
-      } else {
-        state = state.copyWith(
-          isUploading: false,
-          uploadProgress: null,
-          error: response.data['message'] ?? 'Error al subir documento',
-        );
-        return false;
       }
-    } on DioException catch (e) {
+
       state = state.copyWith(
         isUploading: false,
+        uploadingDocumentId: null,
         uploadProgress: null,
-        error: _parseError(e),
-      );
-      return false;
-    }
-  }
-
-  Future<bool> deleteDocument(String documentId) async {
-    try {
-      final response = await _dio.delete(
-        ApiConstants.driverDocumentDelete(documentId),
       );
 
-      if (response.data['success'] == true) {
-        state = state.copyWith(
-          documents: state.documents.where((d) => d.id != documentId).toList(),
-        );
-        return true;
-      }
       return false;
-    } on DioException catch (e) {
-      state = state.copyWith(error: _parseError(e));
-      return false;
-    }
-  }
+    } catch (e) {
+      state = state.copyWith(
+        isUploading: false,
+        uploadingDocumentId: null,
+        uploadProgress: null,
+        error: e.toString(),
+      );
 
-  String _parseError(DioException e) {
-    if (e.response?.data != null && e.response!.data is Map) {
-      final data = e.response!.data as Map;
-      return data['message'] ?? data['error'] ?? 'Error de conexión';
+      return false;
     }
-    return 'Error de conexión: ${e.message}';
   }
 }
 

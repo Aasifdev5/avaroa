@@ -123,11 +123,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   Widget _buildDocumentCard(
     BuildContext context,
     WidgetRef ref,
-    DriverDocument doc, // FIXED: Type now recognized with proper import
+    DriverDocument doc,
     int index,
   ) {
     final notifier = ref.read(documentProvider.notifier);
     final state = ref.watch(documentProvider);
+
+    // 🔥 FIX: only THIS document upload state
+    final isUploadingThisDoc = state.uploadingDocumentId == doc.id;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
@@ -145,6 +148,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // ---------------- HEADER ----------------
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -208,11 +212,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               ],
             ),
           ),
+
+          // ---------------- BODY ----------------
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // ---------------- EXISTING FILE ----------------
                 if (doc.url != null && !doc.hasPendingUpload) ...[
                   Text(
                     'Documento Actual',
@@ -232,6 +239,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
+
+                // ---------------- PENDING FILE ----------------
                 if (doc.hasPendingUpload) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -285,7 +294,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (state.isUploading && doc.hasPendingUpload) ...[
+
+                // ---------------- UPLOAD PROGRESS (FIXED) ----------------
+                if (isUploadingThisDoc) ...[
                   LinearProgressIndicator(
                     backgroundColor: Colors.grey[200],
                     valueColor:
@@ -301,6 +312,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
+
+                // ---------------- REJECTED ----------------
                 if (doc.isRejected && doc.rejectionReason != null) ...[
                   Container(
                     padding: const EdgeInsets.all(16),
@@ -343,14 +356,13 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
+
+                // ---------------- EXPIRY ----------------
                 if (doc.expiryDate != null) ...[
                   Row(
                     children: [
-                      Icon(
-                        Icons.event_outlined,
-                        size: 16,
-                        color: Colors.grey[400],
-                      ),
+                      Icon(Icons.event_outlined,
+                          size: 16, color: Colors.grey[400]),
                       const SizedBox(width: 8),
                       Text(
                         'Vence: ${_formatDate(doc.expiryDate!)}',
@@ -363,12 +375,15 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (doc.hasPendingUpload && !state.isUploading)
+
+                // ---------------- BUTTONS ----------------
+                if (doc.hasPendingUpload && !isUploadingThisDoc)
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () async {
                         final success = await notifier.uploadDocument(doc.id);
+
                         if (success && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -377,10 +392,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                                 style: GoogleFonts.inter(),
                               ),
                               backgroundColor: AppColors.success,
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
                             ),
                           );
                         }
@@ -397,14 +408,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                         backgroundColor: AppColors.brandBlue,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                     ),
                   )
-                else if (!doc.isVerified && !state.isUploading)
+                else if (!doc.isVerified && !isUploadingThisDoc)
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
@@ -426,9 +433,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                         foregroundColor: AppColors.brandBlue,
                         side: BorderSide(color: AppColors.brandBlue),
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                     ),
                   ),
