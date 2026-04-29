@@ -224,7 +224,7 @@ class _VerificationPendingScreenState
                       const SizedBox(height: 12),
 
                       CustomButton(
-                        text: 'Volver al Login',
+                        text: 'Volver al Inicio de Sesión',
                         onPressed: () {
                           ref.read(registrationProvider.notifier).reset();
                           Navigator.pushReplacement(

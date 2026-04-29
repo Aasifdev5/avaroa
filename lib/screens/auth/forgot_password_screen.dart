@@ -262,7 +262,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
                   isPassword: true),
               const SizedBox(height: 16),
               _buildTextField(
-                  hint: 'Confirmar',
+                  hint: 'Confirmar contraseña',
                   icon: Icons.lock_reset,
                   onChanged: notifier.setConfirmPassword,
                   isPassword: true),
@@ -273,7 +273,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
                         style: TextStyle(color: Colors.redAccent))),
               const SizedBox(height: 24),
               CustomButton(
-                  text: 'Restablecer',
+                  text: 'Restablecer contraseña',
                   onPressed: state.isLoading ? null : notifier.resetPassword,
                   isLoading: state.isLoading,
                   color: AppColors.accent),
@@ -306,7 +306,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
               style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 40),
           CustomButton(
-              text: 'Volver al Login',
+              text: 'Volver al inicio de sesión',
               onPressed: () => Navigator.pop(context),
               color: AppColors.accent),
         ],

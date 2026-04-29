@@ -208,7 +208,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Add Signature'),
+        title: const Text('Agregar firma'),
         content: SizedBox(
           width: MediaQuery.of(context).size.width * 0.8,
           height: 200,
@@ -320,7 +320,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Delivery Completed!',
+              '¡Entrega Completada!',
               style: GoogleFonts.inter(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -374,7 +374,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Proof of Delivery',
+              'Prueba de Entrega (POD)',
               style: GoogleFonts.inter(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
@@ -576,7 +576,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Receiver Name',
+              'Nombre del Receptor',
               style: GoogleFonts.inter(
                 fontWeight: FontWeight.w600,
                 fontSize: 16,

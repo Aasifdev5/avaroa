@@ -191,8 +191,9 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
 
     state = state.copyWith(
       isUploading: true,
-      uploadingDocumentId: id, // ✅ FIXED
+      uploadingDocumentId: id,
       uploadProgress: '0%',
+      error: null,
     );
 
     try {
@@ -207,40 +208,40 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
         ApiConstants.driverDocumentsUpload,
         data: formData,
         onSendProgress: (sent, total) {
-          final p = ((sent / total) * 100).toStringAsFixed(0);
+          final p = total > 0 ? ((sent / total) * 100).toStringAsFixed(0) : '0';
           state = state.copyWith(uploadProgress: '$p%');
         },
       );
 
-      if (res.data['success'] == true) {
-        final data = res.data['data'];
-
-        state = state.copyWith(
-          isUploading: false,
-          uploadingDocumentId: null,
-          uploadProgress: null,
-          documents: state.documents.map((d) {
-            return d.id == id
-                ? d.copyWith(
-                    id: data['id'].toString(),
-                    status: _mapStatus(data['status']),
-                    url: data['url'],
-                    pendingFile: null,
-                  )
-                : d;
-          }).toList(),
-        );
-
-        return true;
+      // ✅ SAFETY: Ensure valid response structure
+      if (res.data == null || res.data['success'] != true) {
+        throw Exception(res.data?['message'] ?? 'Upload failed');
       }
+
+      final data = res.data['data'] ?? {};
+
+      // ✅ IMPORTANT: Ignore auth_token completely
+      // (even if backend sends it)
+      // DO NOT CALL ApiService.setToken here
 
       state = state.copyWith(
         isUploading: false,
         uploadingDocumentId: null,
         uploadProgress: null,
+        documents: state.documents.map((d) {
+          if (d.id == id) {
+            return d.copyWith(
+              id: data['id']?.toString() ?? d.id,
+              status: _mapStatus(data['status']),
+              url: data['url'],
+              pendingFile: null,
+            );
+          }
+          return d;
+        }).toList(),
       );
 
-      return false;
+      return true;
     } catch (e) {
       state = state.copyWith(
         isUploading: false,

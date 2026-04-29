@@ -113,7 +113,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                 const SizedBox(height: 24),
                 Text(
-                  'Welcome Back,',
+                  'Bienvenido de nuevo,',
                   style: GoogleFonts.inter(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
@@ -121,7 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ).animate().fadeIn(delay: 200.ms).slideX(),
                 Text(
-                  'Driver',
+                  'Conductor',
                   style: GoogleFonts.inter(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
@@ -130,7 +130,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ).animate().fadeIn(delay: 300.ms).slideX(),
                 const SizedBox(height: 8),
                 Text(
-                  'Sign in to start delivering',
+                  'Inicia sesión para comenzar a entregar',
                   style: GoogleFonts.inter(
                     fontSize: 16,
                     color: AppColors.white.withOpacity(0.7),
@@ -150,14 +150,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     children: [
                       _buildTextField(
                         controller: _emailController,
-                        hint: 'Email Address',
+                        hint: 'Correo electrónico',
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                       ),
                       const SizedBox(height: 16),
                       _buildTextField(
                         controller: _passwordController,
-                        hint: 'Password',
+                        hint: 'Contraseña',
                         icon: Icons.lock_outline,
                         obscureText: _obscurePassword,
                         suffixIcon: IconButton(
@@ -187,7 +187,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             );
                           },
                           child: Text(
-                            'Forgot Password?',
+                            '¿Olvidaste tu contraseña?',
                             style: GoogleFonts.inter(
                               color: AppColors.white.withOpacity(0.8),
                             ),
@@ -196,7 +196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       const SizedBox(height: 24),
                       CustomButton(
-                        text: 'Sign In',
+                        text: 'Iniciar sesión',
                         onPressed: authState.isLoading
                             ? null
                             : () {
@@ -225,13 +225,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     },
                     child: RichText(
                       text: TextSpan(
-                        text: 'New driver? ',
+                        text: '¿Nuevo conductor? ',
                         style: GoogleFonts.inter(
                           color: AppColors.white.withOpacity(0.7),
                         ),
                         children: [
                           TextSpan(
-                            text: 'Register Now',
+                            text: 'Regístrate ahora',
                             style: GoogleFonts.inter(
                               color: AppColors.accent,
                               fontWeight: FontWeight.w600,
