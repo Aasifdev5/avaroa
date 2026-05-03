@@ -16,6 +16,8 @@ class DriverProfile {
   final String? licenseNumber;
   final String? vehicleType;
   final String? vehicleNumber;
+  final String? vehicleModel; // NUEVO: Modelo del vehículo
+  final int? vehicleYear; // NUEVO: Año del vehículo
   final double rating;
   final int totalTrips;
   final bool isOnline;
@@ -30,6 +32,8 @@ class DriverProfile {
     this.licenseNumber,
     this.vehicleType,
     this.vehicleNumber,
+    this.vehicleModel, // NUEVO
+    this.vehicleYear, // NUEVO
     this.rating = 5.0,
     this.totalTrips = 0,
     this.isOnline = false,
@@ -45,6 +49,8 @@ class DriverProfile {
     String? licenseNumber,
     String? vehicleType,
     String? vehicleNumber,
+    String? vehicleModel, // NUEVO
+    int? vehicleYear, // NUEVO
     double? rating,
     int? totalTrips,
     bool? isOnline,
@@ -59,6 +65,8 @@ class DriverProfile {
       licenseNumber: licenseNumber ?? this.licenseNumber,
       vehicleType: vehicleType ?? this.vehicleType,
       vehicleNumber: vehicleNumber ?? this.vehicleNumber,
+      vehicleModel: vehicleModel ?? this.vehicleModel, // NUEVO
+      vehicleYear: vehicleYear ?? this.vehicleYear, // NUEVO
       rating: rating ?? this.rating,
       totalTrips: totalTrips ?? this.totalTrips,
       isOnline: isOnline ?? this.isOnline,
@@ -67,14 +75,14 @@ class DriverProfile {
   }
 }
 
-/// Stats model matching Laravel backend response - UPDATED with todayTrips and todayEarnings
+/// Stats model matching Laravel backend response
 class DriverStats {
   final double score;
   final double acceptanceRate;
   final int penalties;
   final int totalTrips;
-  final int todayTrips; // ADDED
-  final double todayEarnings; // ADDED
+  final int todayTrips;
+  final double todayEarnings;
   final double onlineHoursToday;
   final int onlineMinutes;
   final double utilizationRate;
@@ -84,8 +92,8 @@ class DriverStats {
     this.acceptanceRate = 0.0,
     this.penalties = 0,
     this.totalTrips = 0,
-    this.todayTrips = 0, // ADDED
-    this.todayEarnings = 0.0, // ADDED
+    this.todayTrips = 0,
+    this.todayEarnings = 0.0,
     this.onlineHoursToday = 0.0,
     this.onlineMinutes = 0,
     this.utilizationRate = 0.0,
@@ -97,8 +105,8 @@ class DriverStats {
       acceptanceRate: (json['acceptanceRate'] ?? 0.0).toDouble(),
       penalties: json['penalties'] ?? 0,
       totalTrips: json['totalTrips'] ?? 0,
-      todayTrips: json['todayTrips'] ?? 0, // ADDED
-      todayEarnings: (json['todayEarnings'] ?? 0.0).toDouble(), // ADDED
+      todayTrips: json['todayTrips'] ?? 0,
+      todayEarnings: (json['todayEarnings'] ?? 0.0).toDouble(),
       onlineHoursToday: (json['onlineHoursToday'] ?? 0.0).toDouble(),
       onlineMinutes: json['onlineMinutes'] ?? 0,
       utilizationRate: (json['utilizationRate'] ?? 0.0).toDouble(),
@@ -106,7 +114,6 @@ class DriverStats {
   }
 }
 
-/// Location model matching Laravel backend response
 class DriverLocation {
   final double latitude;
   final double longitude;
@@ -139,7 +146,6 @@ class DriverState {
   final PickedFile? pendingPhoto;
   final DriverStatus status;
 
-  // Add this getter for backward compatibility
   DriverProfile? get driver => profile;
 
   DriverState({
@@ -179,7 +185,57 @@ class DriverState {
 class DriverNotifier extends StateNotifier<DriverState> {
   DriverNotifier() : super(DriverState());
 
-  /// Fetch driver profile from API
+  /// Normalizar tipos de vehículo del backend a códigos de la app
+  static String normalizeVehicleType(String? rawType) {
+    if (rawType == null || rawType.isEmpty) return 'CAR';
+    final type = rawType.toLowerCase().trim();
+
+    switch (type) {
+      case 'moto':
+      case 'motorcycle':
+      case 'motocicleta':
+        return 'MOTORCYCLE';
+      case 'mototaxi':
+      case 'torito':
+        return 'MOTOTAXI';
+      case 'car':
+      case 'automovil':
+      case 'automóvil':
+      case 'auto':
+        return 'CAR';
+      case 'suv':
+      case 'vagoneta':
+      case 'vagonetta':
+        return 'SUV';
+      case 'minivan':
+      case 'van':
+      case 'minibus':
+        return 'MINIVAN';
+      case 'pickup':
+      case 'camioneta':
+      case 'truck':
+        return 'PICKUP';
+      case 'bicycle':
+      case 'bicicleta':
+      case 'bike':
+        return 'BICYCLE';
+      default:
+        final upper = rawType.toUpperCase();
+        if ([
+          'MOTORCYCLE',
+          'MOTOTAXI',
+          'CAR',
+          'SUV',
+          'MINIVAN',
+          'PICKUP',
+          'BICYCLE'
+        ].contains(upper)) {
+          return upper;
+        }
+        return 'CAR';
+    }
+  }
+
   Future<void> fetchProfile() async {
     state = state.copyWith(isLoading: true, error: null);
 
@@ -188,9 +244,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
 
       if (response['success'] == true) {
         final data = response['data'];
-        final profileData = data['profile'];
+        final profileData = data['profile'] ?? {};
 
-        // Parse driver ID from various possible field names
         final int? driverId = data['id'] ??
             data['driver_id'] ??
             profileData['id'] ??
@@ -205,6 +260,16 @@ class DriverNotifier extends StateNotifier<DriverState> {
           driverStatus = DriverStatus.online;
         }
 
+        // Normalizar tipo de vehículo del backend
+        final String rawVehicleType = profileData['vehicleType'] ?? 'CAR';
+        final String normalizedType = normalizeVehicleType(rawVehicleType);
+
+        // Parsear modelo y año del vehículo (nuevos campos)
+        final String? vehicleModel = profileData['vehicleModel'];
+        final int? vehicleYear = profileData['vehicleYear'] != null
+            ? (profileData['vehicleYear'] as num).toInt()
+            : null;
+
         state = state.copyWith(
           isLoading: false,
           profile: DriverProfile(
@@ -214,8 +279,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
             phone: profileData['phone'] ?? '',
             photoUrl: profileData['photoUrl'],
             licenseNumber: profileData['licenseNumber'],
-            vehicleType: profileData['vehicleType'],
+            vehicleType: normalizedType,
             vehicleNumber: profileData['vehicleNumber'],
+            vehicleModel: vehicleModel, // NUEVO
+            vehicleYear: vehicleYear, // NUEVO
             rating: (profileData['rating'] ?? 5.0).toDouble(),
             totalTrips: profileData['totalTrips'] ?? 0,
             isOnline: isOnline,
@@ -223,6 +290,9 @@ class DriverNotifier extends StateNotifier<DriverState> {
           ),
           status: driverStatus,
         );
+
+        debugPrint(
+            '🚗 Vehículo cargado: tipo=$normalizedType, placa=${profileData['vehicleNumber']}, modelo=$vehicleModel, año=$vehicleYear');
       } else {
         state = state.copyWith(
           isLoading: false,
@@ -237,7 +307,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
     }
   }
 
-  /// Update profile (name, phone, photo)
   Future<bool> updateProfile({
     String? fullName,
     String? phone,
@@ -247,8 +316,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
 
     try {
       if (photo != null) {
-        debugPrint('📸 Starting photo upload...');
-        debugPrint('📸 File path: ${photo.path}');
+        debugPrint('📸 Iniciando subida de foto...');
+        debugPrint('📸 Ruta del archivo: ${photo.path}');
 
         final response = await ApiService.uploadFile(
           ApiConstants.driverUpdateProfile,
@@ -261,7 +330,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
           method: 'post',
         );
 
-        debugPrint('📸 Upload response: $response');
+        debugPrint('📸 Respuesta de subida: $response');
 
         if (response['success'] == true) {
           final data = response['data'];
@@ -277,7 +346,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
             pendingPhoto: null,
           );
 
-          debugPrint('✅ Profile updated with photo: $newPhotoUrl');
+          debugPrint('✅ Perfil actualizado con foto: $newPhotoUrl');
           return true;
         } else {
           state = state.copyWith(
@@ -318,7 +387,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         }
       }
     } catch (e) {
-      debugPrint('❌ Update profile error: $e');
+      debugPrint('❌ Error al actualizar perfil: $e');
       state = state.copyWith(
         isUpdating: false,
         error: e.toString(),
@@ -327,17 +396,14 @@ class DriverNotifier extends StateNotifier<DriverState> {
     }
   }
 
-  /// Set pending photo for upload
   void setPendingPhoto(PickedFile file) {
     state = state.copyWith(pendingPhoto: file);
   }
 
-  /// Remove pending photo
   void removePendingPhoto() {
     state = state.copyWith(pendingPhoto: null);
   }
 
-  /// Set availability status
   Future<bool> setAvailability(DriverStatus status) async {
     try {
       final String statusStr;
@@ -356,7 +422,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
           break;
       }
 
-      debugPrint('Setting availability to: $statusStr');
+      debugPrint('Cambiando disponibilidad a: $statusStr');
 
       final response = await ApiService.post(
         ApiConstants.driverAvailability,
@@ -389,19 +455,18 @@ class DriverNotifier extends StateNotifier<DriverState> {
     }
   }
 
-  /// Go online using dedicated endpoint
   Future<bool> goOnline() async {
     try {
-      debugPrint('📍 Getting current location before going online...');
+      debugPrint('📍 Obteniendo ubicación actual antes de conectarse...');
       final position = await _getCurrentPosition();
 
       if (position != null) {
         debugPrint(
-            '📍 Updating location to server: ${position.latitude}, ${position.longitude}');
+            '📍 Actualizando ubicación en servidor: ${position.latitude}, ${position.longitude}');
         await updateLocation(position.latitude, position.longitude);
       } else {
         debugPrint(
-            '⚠️ Could not get current location, proceeding without location update');
+            '⚠️ No se pudo obtener ubicación, continuando sin actualizar');
       }
 
       final response = await ApiService.post(ApiConstants.driverOnline, {});
@@ -422,12 +487,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
       }
       return false;
     } catch (e) {
-      debugPrint('goOnline error: $e');
+      debugPrint('Error al conectarse: $e');
       return false;
     }
   }
 
-  /// Go offline using dedicated endpoint
   Future<bool> goOffline() async {
     try {
       final response = await ApiService.post(ApiConstants.driverOffline, {});
@@ -448,17 +512,16 @@ class DriverNotifier extends StateNotifier<DriverState> {
       }
       return false;
     } catch (e) {
-      debugPrint('goOffline error: $e');
+      debugPrint('Error al desconectarse: $e');
       return false;
     }
   }
 
-  /// Private method to get current GPS position
   Future<Position?> _getCurrentPosition() async {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        debugPrint('❌ Location services are disabled');
+        debugPrint('❌ Servicios de ubicación desactivados');
         return null;
       }
 
@@ -466,13 +529,13 @@ class DriverNotifier extends StateNotifier<DriverState> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          debugPrint('❌ Location permissions denied');
+          debugPrint('❌ Permisos de ubicación denegados');
           return null;
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
-        debugPrint('❌ Location permissions permanently denied');
+        debugPrint('❌ Permisos de ubicación denegados permanentemente');
         return null;
       }
 
@@ -481,15 +544,14 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
 
       debugPrint(
-          '✅ Got GPS position: ${position.latitude}, ${position.longitude}');
+          '✅ Ubicación GPS obtenida: ${position.latitude}, ${position.longitude}');
       return position;
     } catch (e) {
-      debugPrint('❌ Error getting position: $e');
+      debugPrint('❌ Error al obtener posición: $e');
       return null;
     }
   }
 
-  /// Private method to fetch both stats and location
   Future<void> _fetchStatsAndLocation() async {
     await Future.wait([
       fetchStats(),
@@ -497,7 +559,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
     ]);
   }
 
-  /// Update location manually (POST to backend)
   Future<bool> updateLocation(double latitude, double longitude) async {
     try {
       final response = await ApiService.post(
@@ -516,17 +577,16 @@ class DriverNotifier extends StateNotifier<DriverState> {
             lastUpdated: DateTime.now(),
           ),
         );
-        debugPrint('✅ Location updated on server');
+        debugPrint('✅ Ubicación actualizada en servidor');
         return true;
       }
       return false;
     } catch (e) {
-      debugPrint('❌ updateLocation error: $e');
+      debugPrint('❌ Error al actualizar ubicación: $e');
       return false;
     }
   }
 
-  /// Get current location from GPS and update to server
   Future<bool> updateCurrentLocation() async {
     final position = await _getCurrentPosition();
     if (position != null) {
@@ -535,31 +595,28 @@ class DriverNotifier extends StateNotifier<DriverState> {
     return false;
   }
 
-  /// Get driver stats (GET endpoint)
   Future<void> fetchStats() async {
     try {
       final response = await ApiService.get(ApiConstants.driverStats);
       if (response['success'] == true) {
         final statsData = response['data'];
-        debugPrint('📊 Raw stats from API: $statsData');
+        debugPrint('📊 Estadísticas crudas de API: $statsData');
         state = state.copyWith(
           stats: DriverStats.fromJson(statsData),
         );
         debugPrint(
-            '📊 Parsed stats - todayTrips: ${state.stats?.todayTrips}, todayEarnings: ${state.stats?.todayEarnings}');
+            '📊 Estadísticas parseadas - viajesHoy: ${state.stats?.todayTrips}, gananciasHoy: ${state.stats?.todayEarnings}');
       }
     } catch (e) {
-      debugPrint('❌ fetchStats error: $e');
+      debugPrint('❌ Error al obtener estadísticas: $e');
     }
   }
 
-  /// Force refresh stats (call after job completion)
   Future<void> refreshStats() async {
-    debugPrint('🔄 Refreshing driver stats...');
+    debugPrint('🔄 Actualizando estadísticas del conductor...');
     await fetchStats();
   }
 
-  /// Get driver location (GET endpoint)
   Future<void> fetchLocation() async {
     try {
       final response = await ApiService.get(ApiConstants.driverGetLocation);
@@ -568,14 +625,14 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(
           location: DriverLocation.fromJson(locationData),
         );
-        debugPrint('📍 Driver location fetched from server: $locationData');
+        debugPrint(
+            '📍 Ubicación del conductor obtenida del servidor: $locationData');
       }
     } catch (e) {
-      debugPrint('❌ fetchLocation error: $e');
+      debugPrint('❌ Error al obtener ubicación: $e');
     }
   }
 
-  /// Get current driver status
   Future<void> fetchStatus() async {
     try {
       final response = await ApiService.get(ApiConstants.driverStatus);
@@ -596,18 +653,17 @@ class DriverNotifier extends StateNotifier<DriverState> {
           ),
           status: driverStatus,
         );
-        debugPrint('📍 Driver status fetched: $data');
+        debugPrint('📍 Estado del conductor obtenido: $data');
       }
     } catch (e) {
-      debugPrint('❌ fetchStatus error: $e');
+      debugPrint('❌ Error al obtener estado: $e');
     }
   }
 
-  /// Start location tracking when driver is online
   void startLocationTracking() {
     Future.delayed(const Duration(seconds: 30), () async {
       if (state.status == DriverStatus.online) {
-        debugPrint('📍 Auto-updating location (30s interval)');
+        debugPrint('📍 Actualizando ubicación automáticamente (cada 30s)');
         await updateCurrentLocation();
         if (state.status == DriverStatus.online) {
           startLocationTracking();
@@ -616,7 +672,6 @@ class DriverNotifier extends StateNotifier<DriverState> {
     });
   }
 
-  /// Get driver ID - Helper method for WebSocket initialization
   int? getDriverId() {
     return state.profile?.id;
   }

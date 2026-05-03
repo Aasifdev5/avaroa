@@ -56,7 +56,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        debugPrint('⚠️ Location services are disabled');
+        debugPrint('⚠️ Los servicios de ubicación están desactivados');
         return;
       }
 
@@ -64,7 +64,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          debugPrint('⚠️ Location permissions are denied');
+          debugPrint('⚠️ Permisos de ubicación denegados');
           return;
         }
       }
@@ -78,7 +78,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
         desiredAccuracy: LocationAccuracy.best,
       );
       debugPrint(
-          '📍 Got location: ${_currentPosition?.latitude}, ${_currentPosition?.longitude}');
+          '📍 Ubicación obtenida: ${_currentPosition?.latitude}, ${_currentPosition?.longitude}');
     } catch (e) {
       debugPrint('❌ Error getting location: $e');
     } finally {
@@ -116,7 +116,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
         setState(() => _photos.add(photo));
       }
     } catch (e) {
-      _showError('Error taking photo: $e');
+      _showError('Error al tomar la foto: $e');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -157,7 +157,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
           children: [
             ListTile(
               leading: Icon(Icons.camera_alt, color: AppColors.brandBlue),
-              title: const Text('Take Photo'),
+              title: const Text('Tomar Foto'),
               onTap: () {
                 Navigator.pop(context);
                 _takePhoto();
@@ -165,7 +165,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             ListTile(
               leading: Icon(Icons.photo_library, color: AppColors.brandBlue),
-              title: const Text('Choose from Gallery'),
+              title: const Text('Elegir de la Galería'),
               onTap: () {
                 Navigator.pop(context);
                 _pickFromGallery();
@@ -221,11 +221,11 @@ class _PodScreenState extends ConsumerState<PodScreen> {
         actions: [
           TextButton(
             onPressed: _clearSignature,
-            child: const Text('Clear'),
+            child: const Text('Limpiar'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: const Text('Cancelar'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -234,7 +234,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             },
             style:
                 ElevatedButton.styleFrom(backgroundColor: AppColors.brandBlue),
-            child: const Text('Save'),
+            child: const Text('Guardar'),
           ),
         ],
       ),
@@ -243,15 +243,15 @@ class _PodScreenState extends ConsumerState<PodScreen> {
 
   void _validateAndSubmit() {
     if (_receiverNameController.text.trim().isEmpty) {
-      _showError('Please enter receiver name');
+      _showError('Por favor, ingrese el nombre del receptor');
       return;
     }
     if (_photos.isEmpty) {
-      _showError('Please take at least one photo');
+      _showError('Por favor, tome al menos una foto');
       return;
     }
     if (_signatureImagePath == null && _signatureController.isEmpty) {
-      _showError('Please add signature');
+      _showError('Por favor, agregue una firma');
       return;
     }
 
@@ -328,7 +328,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Great job! You are now ready for the next delivery.',
+              '¡Excelente trabajo! Ya estás listo para la próxima entrega.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
@@ -336,7 +336,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
         ),
         actions: [
           CustomButton(
-            text: 'Continue',
+            text: 'Continuar',
             onPressed: () {
               Navigator.pop(context); // Close dialog
               // Navigate back to jobs screen
@@ -382,7 +382,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Complete the delivery confirmation',
+              'Complete la confirmación de la entrega',
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
             const SizedBox(height: 24),
@@ -405,7 +405,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'Getting location...',
+                      'Obteniendo ubicación...',
                       style: GoogleFonts.inter(color: AppColors.surface),
                     ),
                   ],
@@ -426,7 +426,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Location captured: ${_currentPosition!.latitude.toStringAsFixed(4)}, ${_currentPosition!.longitude.toStringAsFixed(4)}',
+                        'Ubicación capturada: ${_currentPosition!.latitude.toStringAsFixed(4)}, ${_currentPosition!.longitude.toStringAsFixed(4)}',
                         style: GoogleFonts.inter(
                           color: Colors.green.shade700,
                           fontSize: 12,
@@ -451,7 +451,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Location not available. Please enable GPS.',
+                        'Ubicación no disponible. Por favor, active el GPS.',
                         style: GoogleFonts.inter(
                           color: Colors.orange.shade700,
                           fontSize: 12,
@@ -470,7 +470,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Photos (${_photos.length}/5)',
+                  'Fotos (${_photos.length}/5)',
                   style: GoogleFonts.inter(
                     fontWeight: FontWeight.w600,
                     fontSize: 16,
@@ -480,7 +480,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                   TextButton(
                     onPressed: () => setState(() => _photos.clear()),
                     child: Text(
-                      'Clear All',
+                      'Borrar todas',
                       style: GoogleFonts.inter(color: AppColors.danger),
                     ),
                   ),
@@ -561,8 +561,8 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                     const SizedBox(width: 8),
                     Text(
                       _photos.length < 5
-                          ? 'Add Photo (${_photos.length}/5)'
-                          : 'Maximum photos reached',
+                          ? 'Agregar Foto (${_photos.length}/5)'
+                          : 'Máximo de fotos alcanzado',
                       style: GoogleFonts.inter(
                         color: _photos.length < 5
                             ? AppColors.brandBlue
@@ -586,7 +586,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             TextField(
               controller: _receiverNameController,
               decoration: InputDecoration(
-                hintText: 'Enter receiver full name',
+                hintText: 'Ingrese el nombre completo',
                 filled: true,
                 fillColor: AppColors.light,
                 border: OutlineInputBorder(
@@ -601,7 +601,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Signature',
+                  'Firma',
                   style: GoogleFonts.inter(
                     fontWeight: FontWeight.w600,
                     fontSize: 16,
@@ -612,7 +612,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                   TextButton(
                     onPressed: _clearSignature,
                     child: Text(
-                      'Clear',
+                      'Limpiar',
                       style: GoogleFonts.inter(color: AppColors.danger),
                     ),
                   ),
@@ -654,7 +654,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Tap to add signature',
+                                  'Toque para agregar firma',
                                   style: GoogleFonts.inter(
                                     color: AppColors.brandBlue,
                                   ),
@@ -668,7 +668,7 @@ class _PodScreenState extends ConsumerState<PodScreen> {
             Consumer(builder: (context, ref, child) {
               final isSubmitting = ref.watch(jobProvider).isLoading;
               return CustomButton(
-                text: 'Confirm Delivery',
+                text: 'Confirmar Entrega',
                 onPressed: isSubmitting ? null : _validateAndSubmit,
                 color: AppColors.brandBlue,
                 isLoading: isSubmitting || _isLoading,

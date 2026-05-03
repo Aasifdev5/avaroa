@@ -29,7 +29,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    // Load profile and documents on init
     Future.microtask(() {
       ref.read(driverProvider.notifier).fetchProfile();
       ref.read(documentProvider.notifier).fetchDocuments();
@@ -58,7 +57,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   elevation: 0,
                   backgroundColor: primaryColor,
                   actions: [
-                    // ✅ Settings icon now navigates to EditProfileScreen
                     IconButton(
                       icon: const Icon(Icons.settings_outlined,
                           color: Colors.white),
@@ -69,7 +67,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             builder: (_) => const EditProfileScreen(),
                           ),
                         ).then((_) {
-                          // Refresh profile when coming back
                           ref.read(driverProvider.notifier).fetchProfile();
                         });
                       },
@@ -92,7 +89,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            // ✅ Profile image now tappable to edit
                             GestureDetector(
                               onTap: () {
                                 Navigator.push(
@@ -101,7 +97,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     builder: (_) => const EditProfileScreen(),
                                   ),
                                 ).then((_) {
-                                  // Refresh profile when coming back
                                   ref
                                       .read(driverProvider.notifier)
                                       .fetchProfile();
@@ -149,20 +144,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                                   (context, url, error) =>
                                                       Container(
                                                 color: Colors.white24,
-                                                child: Icon(Icons.person,
+                                                child: const Icon(Icons.person,
                                                     size: 50,
                                                     color: Colors.white70),
                                               ),
                                             )
                                           : Container(
                                               color: Colors.white24,
-                                              child: Icon(Icons.person,
+                                              child: const Icon(Icons.person,
                                                   size: 50,
                                                   color: Colors.white70),
                                             ),
                                     ),
                                   ),
-                                  // ✅ Edit icon overlay on profile image
                                   Positioned(
                                     bottom: 4,
                                     right: 4,
@@ -184,7 +178,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                     ),
                                   ),
-                                  // ✅ Online status indicator
                                   Positioned(
                                     bottom: 4,
                                     left: 4,
@@ -215,7 +208,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            // ✅ Name now tappable to edit
                             GestureDetector(
                               onTap: () {
                                 Navigator.push(
@@ -417,9 +409,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  /// ACTUALIZADO: Muestra modelo, año y placa del vehículo dinámicamente
   Widget _buildVehicleCard(dynamic profile) {
-    final vehicleType = profile?.vehicleType ?? 'CAR';
+    final String vehicleType = profile?.vehicleType ?? 'CAR';
+    final String? vehicleNumber = profile?.vehicleNumber;
+    final String? vehicleModel = profile?.vehicleModel;
+    final int? vehicleYear = profile?.vehicleYear;
     final vehicleInfo = _getVehicleInfo(vehicleType);
+
+    // Construir subtítulo con modelo y año si existen
+    String vehicleSubtitle = vehicleInfo['capacity']!;
+    if (vehicleModel != null && vehicleModel.isNotEmpty) {
+      vehicleSubtitle = vehicleModel;
+      if (vehicleYear != null && vehicleYear > 0) {
+        vehicleSubtitle += ' • $vehicleYear';
+      }
+    }
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -468,6 +473,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 20),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 70,
@@ -488,6 +494,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Nombre del tipo de vehículo
                     Text(
                       vehicleInfo['name']!,
                       style: GoogleFonts.inter(
@@ -497,28 +504,81 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
+                    // Modelo y año (nuevo)
                     Text(
-                      vehicleInfo['capacity']!,
+                      vehicleSubtitle,
                       style: GoogleFonts.inter(
                         color: Colors.grey[600],
                         fontSize: 14,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[100],
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Tarifa: 1.20 ${AppConfig.currency}/min',
-                        style: GoogleFonts.inter(
-                          color: Colors.grey[700],
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                    const SizedBox(height: 12),
+                    // Placa del vehículo
+                    if (vehicleNumber != null && vehicleNumber.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppColors.brandBlue.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.brandBlue.withOpacity(0.25),
+                          ),
                         ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.confirmation_number_outlined,
+                              size: 16,
+                              color: AppColors.brandBlue,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Placa: ',
+                              style: GoogleFonts.inter(
+                                color: Colors.grey[600],
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            Text(
+                              vehicleNumber.toUpperCase(),
+                              style: GoogleFonts.inter(
+                                color: AppColors.brandBlue,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[100],
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Sin placa registrada',
+                          style: GoogleFonts.inter(
+                            color: Colors.grey[500],
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 10),
+                    // Tarifa
+                    Text(
+                      'Tarifa: ${AppConfig.ratePerMinute.toStringAsFixed(2)} ${AppConfig.currency}/min',
+                      style: GoogleFonts.inter(
+                        color: Colors.grey[400],
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -644,7 +704,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     IconData statusIcon;
     String statusText;
 
-    // FIXED: Use if-else instead of switch for non-constant expressions
     if (doc.status == DocumentStatus.verified) {
       statusColor = AppColors.success;
       statusIcon = Icons.check_circle_rounded;
@@ -906,7 +965,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  /// Normaliza códigos de vehículo del backend a datos de visualización
   Map<String, String> _getVehicleInfo(String code) {
+    final normalizedCode = code.toUpperCase().trim();
+
     final vehicles = {
       'MOTORCYCLE': {'name': 'Moto', 'icon': '🏍️', 'capacity': 'Hasta 20kg'},
       'MOTOTAXI': {'name': 'Torito', 'icon': '🛺', 'capacity': 'Hasta 50kg'},
@@ -916,6 +978,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       'PICKUP': {'name': 'Camioneta', 'icon': '🛻', 'capacity': 'Hasta 1000kg'},
       'BICYCLE': {'name': 'Bicicleta', 'icon': '🚲', 'capacity': 'Hasta 15kg'},
     };
-    return vehicles[code] ?? vehicles['CAR']!;
+
+    return vehicles[normalizedCode] ??
+        {'name': code, 'icon': '🚗', 'capacity': 'Capacidad estándar'};
   }
 }
