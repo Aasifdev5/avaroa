@@ -21,7 +21,6 @@ class RegistrationScreen extends ConsumerStatefulWidget {
 class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _pageController = PageController();
 
-  // Controllers
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
@@ -62,7 +61,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     final state = ref.watch(registrationProvider);
     final notifier = ref.read(registrationProvider.notifier);
 
-    // Listen for submission success
     ref.listen(registrationProvider, (previous, next) {
       if (next.isSubmitted && !next.isLoading) {
         Navigator.pushReplacement(
@@ -81,7 +79,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
-        // Clear error after showing
         notifier.clearError();
       }
     });
@@ -154,7 +151,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     return Expanded(
       child: GestureDetector(
         onTap: () {
-          // Only allow going back to previous steps
           if (step < state.currentStep) {
             notifier.goToStep(step);
             _pageController.jumpToPage(step);
@@ -288,14 +284,16 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   Widget _buildVehicleInfoPage(
       RegistrationState state, RegistrationNotifier notifier) {
+    // ✅ 8 VEHICLE TYPES EXACTLY AS CLIENT SCREENSHOT
     final vehicleTypes = [
-      'Moto',
-      'Torito',
-      'Automóvil',
-      'Vagoneta',
-      'Minivan',
-      'Camioneta',
-      'Bicicleta'
+      'Moto Restaurant',
+      'Moto Veloz',
+      'Moto Socorro',
+      'Moto Taxi',
+      'Móvil',
+      'Móvil Vagoneta',
+      'Móvil Ipsum',
+      'Móvil Parrilla',
     ];
 
     return SingleChildScrollView(
@@ -452,27 +450,57 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 24),
 
-          // Document 1: License Front
+          // ✅ 1. Carnet Anverso
           _buildDocumentCard(
-            title: 'Licencia de Conducir - Frente',
-            subtitle: 'Foto clara del anverso',
-            icon: Icons.badge_outlined,
+            title: 'Carnet de Identidad - Anverso',
+            subtitle: 'Foto clara del frente de su CI',
+            icon: Icons.credit_card_outlined,
+            file: state.idCardFront,
+            onPick: (source) => _pickDocument(notifier.setIdCardFront, source),
+            onRemove: () => notifier.setIdCardFront(null),
+            onPreview: state.idCardFront != null
+                ? () => _showPreview(
+                    context, state.idCardFront!, 'Carnet - Anverso')
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // ✅ 2. Carnet Reverso
+          _buildDocumentCard(
+            title: 'Carnet de Identidad - Reverso',
+            subtitle: 'Foto clara de la parte de atrás de su CI',
+            icon: Icons.credit_card_outlined,
+            file: state.idCardBack,
+            onPick: (source) => _pickDocument(notifier.setIdCardBack, source),
+            onRemove: () => notifier.setIdCardBack(null),
+            onPreview: state.idCardBack != null
+                ? () =>
+                    _showPreview(context, state.idCardBack!, 'Carnet - Reverso')
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // ✅ 3. Licencia Anverso
+          _buildDocumentCard(
+            title: 'Licencia de Conducir - Anverso',
+            subtitle: 'Foto clara del frente de su licencia',
+            icon: Icons.contact_page_outlined,
             file: state.driversLicenseFront,
             onPick: (source) =>
                 _pickDocument(notifier.setDriversLicenseFront, source),
             onRemove: () => notifier.setDriversLicenseFront(null),
             onPreview: state.driversLicenseFront != null
                 ? () => _showPreview(
-                    context, state.driversLicenseFront!, 'Licencia - Frente')
+                    context, state.driversLicenseFront!, 'Licencia - Anverso')
                 : null,
           ),
           const SizedBox(height: 16),
 
-          // Document 2: License Back
+          // ✅ 4. Licencia Reverso
           _buildDocumentCard(
             title: 'Licencia de Conducir - Reverso',
-            subtitle: 'Foto clara del reverso',
-            icon: Icons.badge_outlined,
+            subtitle: 'Foto clara de la parte de atrás de su licencia',
+            icon: Icons.contact_page_outlined,
             file: state.driversLicenseBack,
             onPick: (source) =>
                 _pickDocument(notifier.setDriversLicenseBack, source),
@@ -484,25 +512,37 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Document 3: Vehicle Registration
+          // ✅ 5. RUAT
           _buildDocumentCard(
-            title: 'Registro del Vehículo',
-            subtitle: 'Tarjeta de rodaje o SOAT',
+            title: 'RUAT',
+            subtitle: 'Registro Único de Automotor',
             icon: Icons.article_outlined,
-            file: state.vehicleRegistration,
-            onPick: (source) =>
-                _pickDocument(notifier.setVehicleRegistration, source),
-            onRemove: () => notifier.setVehicleRegistration(null),
-            onPreview: state.vehicleRegistration != null
-                ? () => _showPreview(
-                    context, state.vehicleRegistration!, 'Registro Vehicular')
+            file: state.ruat,
+            onPick: (source) => _pickDocument(notifier.setRuat, source),
+            onRemove: () => notifier.setRuat(null),
+            onPreview: state.ruat != null
+                ? () => _showPreview(context, state.ruat!, 'RUAT')
                 : null,
           ),
           const SizedBox(height: 16),
 
-          // Document 4: Insurance
+          // ✅ 6. SOAT
           _buildDocumentCard(
-            title: 'Certificado de Seguro',
+            title: 'SOAT',
+            subtitle: 'Seguro Obligatorio de Accidentes de Tránsito',
+            icon: Icons.fact_check_outlined,
+            file: state.soat,
+            onPick: (source) => _pickDocument(notifier.setSoat, source),
+            onRemove: () => notifier.setSoat(null),
+            onPreview: state.soat != null
+                ? () => _showPreview(context, state.soat!, 'SOAT')
+                : null,
+          ),
+          const SizedBox(height: 16),
+
+          // ✅ 7. Seguro
+          _buildDocumentCard(
+            title: 'Seguro Vehicular',
             subtitle: 'Póliza de seguro vigente',
             icon: Icons.shield_outlined,
             file: state.insuranceCertificate,
@@ -625,7 +665,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   tooltip: 'Eliminar',
                 ),
               ] else
-                // Upload button with options
                 PopupMenuButton<FileSource>(
                   onSelected: onPick,
                   offset: const Offset(0, 40),

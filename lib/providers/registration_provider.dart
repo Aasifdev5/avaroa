@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/api_service.dart';
 import '../core/constants/api_constants.dart';
 
-// Registration State
 class RegistrationState {
   final int currentStep;
   final bool isLoading;
@@ -26,10 +25,13 @@ class RegistrationState {
   final String vehicleModel;
   final String vehicleYear;
 
-  // Documents
+  // Documents — 7 nuevos
+  final File? idCardFront;
+  final File? idCardBack;
   final File? driversLicenseFront;
   final File? driversLicenseBack;
-  final File? vehicleRegistration;
+  final File? ruat;
+  final File? soat;
   final File? insuranceCertificate;
 
   // API Response Data
@@ -50,9 +52,12 @@ class RegistrationState {
     this.licensePlate = '',
     this.vehicleModel = '',
     this.vehicleYear = '',
+    this.idCardFront,
+    this.idCardBack,
     this.driversLicenseFront,
     this.driversLicenseBack,
-    this.vehicleRegistration,
+    this.ruat,
+    this.soat,
     this.insuranceCertificate,
     this.registrationToken,
     this.driverId,
@@ -75,13 +80,44 @@ class RegistrationState {
       vehicleYear.isNotEmpty &&
       vehicleYear.length == 4;
 
+  // ✅ Mapeo a backend type
+  String get backendVehicleType {
+    switch (vehicleType) {
+      case 'Moto Restaurant':
+        return 'moto_restaurant';
+      case 'Moto Veloz':
+        return 'moto_veloz';
+      case 'Moto Socorro':
+        return 'moto_socorro';
+      case 'Moto Taxi':
+        return 'moto_taxi';
+      case 'Móvil':
+        return 'movil';
+      case 'Móvil Vagoneta':
+        return 'movil_vagoneta';
+      case 'Móvil Ipsum':
+        return 'movil_ipsum';
+      case 'Móvil Parrilla':
+        return 'movil_parrilla';
+      default:
+        return 'movil';
+    }
+  }
+
+  // ✅ 7 documentos requeridos
   bool get areDocumentsComplete =>
+      idCardFront != null &&
+      idCardFront!.path.isNotEmpty &&
+      idCardBack != null &&
+      idCardBack!.path.isNotEmpty &&
       driversLicenseFront != null &&
       driversLicenseFront!.path.isNotEmpty &&
       driversLicenseBack != null &&
       driversLicenseBack!.path.isNotEmpty &&
-      vehicleRegistration != null &&
-      vehicleRegistration!.path.isNotEmpty &&
+      ruat != null &&
+      ruat!.path.isNotEmpty &&
+      soat != null &&
+      soat!.path.isNotEmpty &&
       insuranceCertificate != null &&
       insuranceCertificate!.path.isNotEmpty;
 
@@ -98,9 +134,12 @@ class RegistrationState {
     String? licensePlate,
     String? vehicleModel,
     String? vehicleYear,
+    File? idCardFront,
+    File? idCardBack,
     File? driversLicenseFront,
     File? driversLicenseBack,
-    File? vehicleRegistration,
+    File? ruat,
+    File? soat,
     File? insuranceCertificate,
     String? registrationToken,
     int? driverId,
@@ -119,9 +158,12 @@ class RegistrationState {
       licensePlate: licensePlate ?? this.licensePlate,
       vehicleModel: vehicleModel ?? this.vehicleModel,
       vehicleYear: vehicleYear ?? this.vehicleYear,
+      idCardFront: idCardFront ?? this.idCardFront,
+      idCardBack: idCardBack ?? this.idCardBack,
       driversLicenseFront: driversLicenseFront ?? this.driversLicenseFront,
       driversLicenseBack: driversLicenseBack ?? this.driversLicenseBack,
-      vehicleRegistration: vehicleRegistration ?? this.vehicleRegistration,
+      ruat: ruat ?? this.ruat,
+      soat: soat ?? this.soat,
       insuranceCertificate: insuranceCertificate ?? this.insuranceCertificate,
       registrationToken: registrationToken ?? this.registrationToken,
       driverId: driverId ?? this.driverId,
@@ -130,43 +172,39 @@ class RegistrationState {
   }
 }
 
-// Registration Notifier
 class RegistrationNotifier extends StateNotifier<RegistrationState> {
   RegistrationNotifier() : super(const RegistrationState());
 
-  // Step Navigation
   void goToStep(int step) {
     state = state.copyWith(currentStep: step, error: null);
   }
 
-  // Personal Info Setters
   void setFullName(String value) => state = state.copyWith(fullName: value);
   void setEmail(String value) => state = state.copyWith(email: value);
   void setPhone(String value) => state = state.copyWith(phone: value);
   void setPassword(String value) => state = state.copyWith(password: value);
 
-  // Vehicle Info Setters
-  // Vehicle Info Setters
   void setVehicleType(String value) =>
       state = state.copyWith(vehicleType: value);
   void setLicensePlate(String value) =>
-      state = state.copyWith(licensePlate: value); // ADDED =
+      state = state.copyWith(licensePlate: value);
   void setVehicleModel(String value) =>
-      state = state.copyWith(vehicleModel: value); // ADDED =
+      state = state.copyWith(vehicleModel: value);
   void setVehicleYear(String value) =>
-      state = state.copyWith(vehicleYear: value); // ADDED =
+      state = state.copyWith(vehicleYear: value);
 
-  // Document Setters
+  // Document setters — 7 nuevos
+  void setIdCardFront(File? file) => state = state.copyWith(idCardFront: file);
+  void setIdCardBack(File? file) => state = state.copyWith(idCardBack: file);
   void setDriversLicenseFront(File? file) =>
       state = state.copyWith(driversLicenseFront: file);
   void setDriversLicenseBack(File? file) =>
       state = state.copyWith(driversLicenseBack: file);
-  void setVehicleRegistration(File? file) =>
-      state = state.copyWith(vehicleRegistration: file);
+  void setRuat(File? file) => state = state.copyWith(ruat: file);
+  void setSoat(File? file) => state = state.copyWith(soat: file);
   void setInsuranceCertificate(File? file) =>
       state = state.copyWith(insuranceCertificate: file);
 
-  // Step 1: Submit Personal Info
   Future<bool> submitPersonalInfo() async {
     if (!state.isPersonalInfoValid) {
       state = state.copyWith(
@@ -191,10 +229,9 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
           userId: data['user_id'],
           driverId: data['driver_id'],
           registrationToken: data['registration_token'],
-          currentStep: 1, // Move to vehicle step
+          currentStep: 1,
         );
 
-        // Set token for subsequent requests
         if (data['registration_token'] != null) {
           ApiService.setToken(data['registration_token']);
         }
@@ -217,7 +254,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     }
   }
 
-  // Step 2: Submit Vehicle Info
   Future<bool> submitVehicleInfo() async {
     if (!state.isVehicleInfoValid) {
       state = state.copyWith(
@@ -236,7 +272,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     try {
       final response = await ApiService.post(ApiConstants.registerVehicle, {
         'driver_id': state.driverId,
-        'vehicle_type': state.vehicleType,
+        'vehicle_type': state.backendVehicleType, // ✅ Mapeo a backend
         'license_plate': state.licensePlate,
         'vehicle_model': state.vehicleModel,
         'vehicle_year': state.vehicleYear,
@@ -245,7 +281,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       if (response['success'] == true) {
         state = state.copyWith(
           isLoading: false,
-          currentStep: 2, // Move to documents step
+          currentStep: 2,
         );
         return true;
       } else {
@@ -265,7 +301,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     }
   }
 
-  // Step 3: Submit Documents (Multipart)
   Future<bool> submitDocuments() async {
     if (!state.areDocumentsComplete) {
       state = state.copyWith(
@@ -282,9 +317,16 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     state = state.copyWith(isLoading: true, error: null);
 
     try {
-      // Use the uploadFile method for each document with specific field names
       final formData = {
         'driver_id': state.driverId.toString(),
+        'id_card_front': await MultipartFile.fromFile(
+          state.idCardFront!.path,
+          filename: 'id_front_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        ),
+        'id_card_back': await MultipartFile.fromFile(
+          state.idCardBack!.path,
+          filename: 'id_back_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        ),
         'drivers_license_front': await MultipartFile.fromFile(
           state.driversLicenseFront!.path,
           filename:
@@ -294,9 +336,13 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
           state.driversLicenseBack!.path,
           filename: 'license_back_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ),
-        'vehicle_registration': await MultipartFile.fromFile(
-          state.vehicleRegistration!.path,
-          filename: 'registration_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        'ruat': await MultipartFile.fromFile(
+          state.ruat!.path,
+          filename: 'ruat_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        ),
+        'soat': await MultipartFile.fromFile(
+          state.soat!.path,
+          filename: 'soat_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ),
         'insurance_certificate': await MultipartFile.fromFile(
           state.insuranceCertificate!.path,
@@ -312,7 +358,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       if (response['success'] == true) {
         final data = response['data'];
 
-        // Update token to auth token (for pending status)
         if (data['auth_token'] != null) {
           ApiService.setToken(data['auth_token']);
         }
@@ -339,7 +384,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     }
   }
 
-  // Combined submission for Step 3 button
   Future<void> submitRegistration() async {
     await submitDocuments();
   }
@@ -354,7 +398,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   }
 }
 
-// Provider
 final registrationProvider =
     StateNotifierProvider<RegistrationNotifier, RegistrationState>(
   (ref) => RegistrationNotifier(),
