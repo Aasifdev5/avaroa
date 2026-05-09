@@ -160,7 +160,7 @@ Para ejercer estos derechos, contacte a nuestro Oficial de Protección de Datos 
 
 Oficial de Protección de Datos
 Correo: privacidad@avaroa.com
-Teléfono: +591 6209-5357
+Teléfono: +591 7296-6196
 Dirección: Av. Principal #123, La Paz, Bolivia
 
 Tiempo de respuesta: 15 días hábiles.''',

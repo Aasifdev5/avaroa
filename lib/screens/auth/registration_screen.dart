@@ -28,6 +28,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   late final TextEditingController _plateController;
   late final TextEditingController _modelController;
   late final TextEditingController _yearController;
+  late final TextEditingController _colorController;
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     _plateController = TextEditingController(text: state.licensePlate);
     _modelController = TextEditingController(text: state.vehicleModel);
     _yearController = TextEditingController(text: state.vehicleYear);
+    _colorController = TextEditingController(text: state.vehicleColor);
   }
 
   @override
@@ -53,6 +55,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     _plateController.dispose();
     _modelController.dispose();
     _yearController.dispose();
+    _colorController.dispose();
     super.dispose();
   }
 
@@ -284,7 +287,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   Widget _buildVehicleInfoPage(
       RegistrationState state, RegistrationNotifier notifier) {
-    // ✅ 8 VEHICLE TYPES EXACTLY AS CLIENT SCREENSHOT
     final vehicleTypes = [
       'Moto Restaurant',
       'Moto Veloz',
@@ -344,6 +346,15 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               LengthLimitingTextInputFormatter(4),
             ],
             onChanged: notifier.setVehicleYear,
+          ),
+          const SizedBox(height: 16),
+          CustomTextField(
+            label: 'Color del Vehículo',
+            hint: 'Ej: Rojo, Azul, Gris, Blanco',
+            controller: _colorController,
+            prefixIcon: Icons.color_lens_outlined,
+            textCapitalization: TextCapitalization.words,
+            onChanged: notifier.setVehicleColor,
           ),
           const SizedBox(height: 32),
           Row(
@@ -449,8 +460,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             style: GoogleFonts.inter(color: AppColors.surface),
           ),
           const SizedBox(height: 24),
-
-          // ✅ 1. Carnet Anverso
           _buildDocumentCard(
             title: 'Carnet de Identidad - Anverso',
             subtitle: 'Foto clara del frente de su CI',
@@ -464,8 +473,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
-
-          // ✅ 2. Carnet Reverso
           _buildDocumentCard(
             title: 'Carnet de Identidad - Reverso',
             subtitle: 'Foto clara de la parte de atrás de su CI',
@@ -479,8 +486,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
-
-          // ✅ 3. Licencia Anverso
           _buildDocumentCard(
             title: 'Licencia de Conducir - Anverso',
             subtitle: 'Foto clara del frente de su licencia',
@@ -495,8 +500,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
-
-          // ✅ 4. Licencia Reverso
           _buildDocumentCard(
             title: 'Licencia de Conducir - Reverso',
             subtitle: 'Foto clara de la parte de atrás de su licencia',
@@ -511,8 +514,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
-
-          // ✅ 5. RUAT
           _buildDocumentCard(
             title: 'RUAT',
             subtitle: 'Registro Único de Automotor',
@@ -525,8 +526,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
-
-          // ✅ 6. SOAT
           _buildDocumentCard(
             title: 'SOAT',
             subtitle: 'Seguro Obligatorio de Accidentes de Tránsito',
@@ -539,8 +538,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
-
-          // ✅ 7. Seguro
           _buildDocumentCard(
             title: 'Seguro Vehicular',
             subtitle: 'Póliza de seguro vigente',
@@ -554,7 +551,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     context, state.insuranceCertificate!, 'Seguro Vehicular')
                 : null,
           ),
-
           const SizedBox(height: 32),
           Row(
             children: [

@@ -34,7 +34,7 @@ class AppConfig {
   static const String blockReasonInsufficient = 'INSUFFICIENT_BALANCE';
 
   // WhatsApp Support Configuration
-  static const String whatsappNumber = '+59162095357'; // Replace with actual
+  static const String whatsappNumber = '+59172966196'; // Replace with actual
   static const String supportMessage =
       'Hola, solicito recarga de saldo para mi cuenta de conductor.';
 

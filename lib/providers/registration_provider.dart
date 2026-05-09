@@ -24,6 +24,7 @@ class RegistrationState {
   final String licensePlate;
   final String vehicleModel;
   final String vehicleYear;
+  final String vehicleColor;
 
   // Documents — 7 nuevos
   final File? idCardFront;
@@ -52,6 +53,7 @@ class RegistrationState {
     this.licensePlate = '',
     this.vehicleModel = '',
     this.vehicleYear = '',
+    this.vehicleColor = '',
     this.idCardFront,
     this.idCardBack,
     this.driversLicenseFront,
@@ -78,7 +80,8 @@ class RegistrationState {
       licensePlate.isNotEmpty &&
       vehicleModel.isNotEmpty &&
       vehicleYear.isNotEmpty &&
-      vehicleYear.length == 4;
+      vehicleYear.length == 4 &&
+      vehicleColor.isNotEmpty;
 
   // ✅ Mapeo a backend type
   String get backendVehicleType {
@@ -134,6 +137,7 @@ class RegistrationState {
     String? licensePlate,
     String? vehicleModel,
     String? vehicleYear,
+    String? vehicleColor,
     File? idCardFront,
     File? idCardBack,
     File? driversLicenseFront,
@@ -158,6 +162,7 @@ class RegistrationState {
       licensePlate: licensePlate ?? this.licensePlate,
       vehicleModel: vehicleModel ?? this.vehicleModel,
       vehicleYear: vehicleYear ?? this.vehicleYear,
+      vehicleColor: vehicleColor ?? this.vehicleColor,
       idCardFront: idCardFront ?? this.idCardFront,
       idCardBack: idCardBack ?? this.idCardBack,
       driversLicenseFront: driversLicenseFront ?? this.driversLicenseFront,
@@ -192,6 +197,8 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       state = state.copyWith(vehicleModel: value);
   void setVehicleYear(String value) =>
       state = state.copyWith(vehicleYear: value);
+  void setVehicleColor(String value) =>
+      state = state.copyWith(vehicleColor: value);
 
   // Document setters — 7 nuevos
   void setIdCardFront(File? file) => state = state.copyWith(idCardFront: file);
@@ -272,10 +279,11 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     try {
       final response = await ApiService.post(ApiConstants.registerVehicle, {
         'driver_id': state.driverId,
-        'vehicle_type': state.backendVehicleType, // ✅ Mapeo a backend
+        'vehicle_type': state.backendVehicleType,
         'license_plate': state.licensePlate,
         'vehicle_model': state.vehicleModel,
         'vehicle_year': state.vehicleYear,
+        'vehicle_color': state.vehicleColor,
       });
 
       if (response['success'] == true) {

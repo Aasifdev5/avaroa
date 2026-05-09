@@ -304,7 +304,7 @@ class HelpSupportScreen extends ConsumerWidget {
           _buildContactTile(
             icon: Icons.phone_outlined,
             title: 'Teléfono',
-            subtitle: '+591 62095357',
+            subtitle: '+591 72966196',
             color: const Color(0xFF4285F4),
             onTap: () => _makePhoneCall(context),
           ),
@@ -493,7 +493,7 @@ class HelpSupportScreen extends ConsumerWidget {
 
   Future<void> _openWhatsApp(BuildContext context) async {
     final url =
-        'https://wa.me/59162095357?text=Hola,%20necesito%20ayuda%20con%20la%20app%20Avaroa';
+        'https://wa.me/59172966196?text=Hola,%20necesito%20ayuda%20con%20la%20app%20Avaroa';
     try {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } catch (e) {
@@ -506,7 +506,7 @@ class HelpSupportScreen extends ConsumerWidget {
   }
 
   Future<void> _makePhoneCall(BuildContext context) async {
-    final url = 'tel:+59162095357';
+    final url = 'tel:+59172966196';
     try {
       await launchUrl(Uri.parse(url));
     } catch (e) {

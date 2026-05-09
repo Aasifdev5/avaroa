@@ -457,7 +457,7 @@ class RechargeBottomSheet extends StatelessWidget {
       'Adjunto comprobante de pago...',
     );
 
-    final url = 'https://wa.me/+59177267922?text=$message';
+    final url = 'https://wa.me/+59172966196?text=$message';
 
     final uri = Uri.parse(url);
     if (await canLaunchUrl(uri)) {
