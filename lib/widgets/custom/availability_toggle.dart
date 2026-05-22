@@ -200,7 +200,7 @@ class AvailabilityToggle extends ConsumerWidget {
                 label: const Text('Recargar Saldo'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.white,
-                  foregroundColor: AppColors.danger,
+                  foregroundColor: AppColors.primary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -364,7 +364,8 @@ class RechargeBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final amounts = [50, 100, 200, 500];
+    // ✅ UPDATED: Same amounts as WalletScreen (10 buttons)
+    final amounts = [10, 20, 30, 40, 50, 85, 100, 125, 160, 200];
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -401,22 +402,29 @@ class RechargeBottomSheet extends StatelessWidget {
               style: GoogleFonts.inter(color: AppColors.surface),
             ),
             const SizedBox(height: 24),
+            // ✅ UPDATED: Compact Wrap layout matching WalletScreen
             Wrap(
-              spacing: 12,
-              runSpacing: 12,
+              spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.start,
               children: amounts.map((amount) {
                 return ActionChip(
                   avatar: Icon(
                     Icons.attach_money,
-                    size: 18,
+                    size: 16,
                     color: AppColors.brandBlue,
                   ),
                   label: Text(
                     '$amount Bs',
-                    style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
-                  backgroundColor: AppColors.brandBlue.withOpacity(0.1),
-                  side: BorderSide.none,
+                  backgroundColor: AppColors.brandBlue.withOpacity(0.08),
+                  side: BorderSide(color: AppColors.brandBlue.withOpacity(0.2)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   onPressed: () => _openWhatsApp(amount),
                 );
               }).toList(),

@@ -7,11 +7,42 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/api_service.dart';
 import '../core/constants/api_constants.dart';
 
+/// Field-level validation errors from backend
+class FieldErrors {
+  final Map<String, List<String>> errors;
+
+  const FieldErrors(this.errors);
+
+  bool get hasErrors => errors.isNotEmpty;
+
+  String? getError(String field) {
+    final fieldErrors = errors[field];
+    if (fieldErrors != null && fieldErrors.isNotEmpty) {
+      return fieldErrors.first;
+    }
+    return null;
+  }
+
+  List<String> get allMessages {
+    return errors.values.expand((e) => e).toList();
+  }
+
+  String get firstMessage {
+    return allMessages.isNotEmpty ? allMessages.first : '';
+  }
+
+  /// Check if any of the given fields have errors
+  bool hasAnyError(List<String> fields) {
+    return fields.any((field) => getError(field) != null);
+  }
+}
+
 class RegistrationState {
   final int currentStep;
   final bool isLoading;
   final bool isSubmitted;
   final String? error;
+  final FieldErrors fieldErrors;
 
   // Personal Info
   final String fullName;
@@ -26,7 +57,7 @@ class RegistrationState {
   final String vehicleYear;
   final String vehicleColor;
 
-  // Documents — 7 nuevos
+  // Documents — 7 requeridos
   final File? idCardFront;
   final File? idCardBack;
   final File? driversLicenseFront;
@@ -45,6 +76,7 @@ class RegistrationState {
     this.isLoading = false,
     this.isSubmitted = false,
     this.error,
+    this.fieldErrors = const FieldErrors({}),
     this.fullName = '',
     this.email = '',
     this.phone = '',
@@ -73,7 +105,7 @@ class RegistrationState {
       phone.isNotEmpty &&
       phone.length >= 8 &&
       password.isNotEmpty &&
-      password.length >= 6;
+      password.length >= 8;
 
   bool get isVehicleInfoValid =>
       vehicleType.isNotEmpty &&
@@ -83,31 +115,21 @@ class RegistrationState {
       vehicleYear.length == 4 &&
       vehicleColor.isNotEmpty;
 
-  // ✅ Mapeo a backend type
   String get backendVehicleType {
     switch (vehicleType) {
-      case 'Moto Restaurant':
-        return 'moto_restaurant';
-      case 'Moto Veloz':
-        return 'moto_veloz';
-      case 'Moto Socorro':
-        return 'moto_socorro';
-      case 'Moto Taxi':
-        return 'moto_taxi';
-      case 'Móvil':
-        return 'movil';
-      case 'Móvil Vagoneta':
-        return 'movil_vagoneta';
-      case 'Móvil Ipsum':
-        return 'movil_ipsum';
-      case 'Móvil Parrilla':
-        return 'movil_parrilla';
+      case 'Moto':
+        return 'moto';
+      case 'Auto':
+        return 'automovil';
+      case 'Minivan':
+        return 'minivan';
+      case 'Camión':
+        return 'camioneta';
       default:
-        return 'movil';
+        return 'automovil';
     }
   }
 
-  // ✅ 7 documentos requeridos
   bool get areDocumentsComplete =>
       idCardFront != null &&
       idCardFront!.path.isNotEmpty &&
@@ -129,6 +151,7 @@ class RegistrationState {
     bool? isLoading,
     bool? isSubmitted,
     String? error,
+    FieldErrors? fieldErrors,
     String? fullName,
     String? email,
     String? phone,
@@ -154,6 +177,7 @@ class RegistrationState {
       isLoading: isLoading ?? this.isLoading,
       isSubmitted: isSubmitted ?? this.isSubmitted,
       error: error,
+      fieldErrors: fieldErrors ?? this.fieldErrors,
       fullName: fullName ?? this.fullName,
       email: email ?? this.email,
       phone: phone ?? this.phone,
@@ -181,51 +205,250 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   RegistrationNotifier() : super(const RegistrationState());
 
   void goToStep(int step) {
-    state = state.copyWith(currentStep: step, error: null);
+    state = state.copyWith(
+        currentStep: step, error: null, fieldErrors: const FieldErrors({}));
   }
 
-  void setFullName(String value) => state = state.copyWith(fullName: value);
-  void setEmail(String value) => state = state.copyWith(email: value);
-  void setPhone(String value) => state = state.copyWith(phone: value);
-  void setPassword(String value) => state = state.copyWith(password: value);
+  // ─── Personal Info Setters ───
+  void setFullName(String value) {
+    state = state.copyWith(
+      fullName: value,
+      fieldErrors: _clearFieldError('full_name'),
+    );
+  }
 
-  void setVehicleType(String value) =>
-      state = state.copyWith(vehicleType: value);
-  void setLicensePlate(String value) =>
-      state = state.copyWith(licensePlate: value);
-  void setVehicleModel(String value) =>
-      state = state.copyWith(vehicleModel: value);
-  void setVehicleYear(String value) =>
-      state = state.copyWith(vehicleYear: value);
-  void setVehicleColor(String value) =>
-      state = state.copyWith(vehicleColor: value);
+  void setEmail(String value) {
+    state = state.copyWith(
+      email: value,
+      fieldErrors: _clearFieldError('email'),
+    );
+  }
 
-  // Document setters — 7 nuevos
-  void setIdCardFront(File? file) => state = state.copyWith(idCardFront: file);
-  void setIdCardBack(File? file) => state = state.copyWith(idCardBack: file);
-  void setDriversLicenseFront(File? file) =>
-      state = state.copyWith(driversLicenseFront: file);
-  void setDriversLicenseBack(File? file) =>
-      state = state.copyWith(driversLicenseBack: file);
-  void setRuat(File? file) => state = state.copyWith(ruat: file);
-  void setSoat(File? file) => state = state.copyWith(soat: file);
-  void setInsuranceCertificate(File? file) =>
-      state = state.copyWith(insuranceCertificate: file);
+  void setPhone(String value) {
+    state = state.copyWith(
+      phone: value,
+      fieldErrors: _clearFieldError('phone'),
+    );
+  }
+
+  void setPassword(String value) {
+    state = state.copyWith(
+      password: value,
+      fieldErrors: _clearFieldError('password'),
+    );
+  }
+
+  // ─── Vehicle Info Setters ───
+  void setVehicleType(String value) {
+    state = state.copyWith(
+      vehicleType: value,
+      fieldErrors: _clearFieldError('vehicle_type'),
+    );
+  }
+
+  void setLicensePlate(String value) {
+    state = state.copyWith(
+      licensePlate: value,
+      fieldErrors: _clearFieldError('license_plate'),
+    );
+  }
+
+  void setVehicleModel(String value) {
+    state = state.copyWith(
+      vehicleModel: value,
+      fieldErrors: _clearFieldError('vehicle_model'),
+    );
+  }
+
+  void setVehicleYear(String value) {
+    state = state.copyWith(
+      vehicleYear: value,
+      fieldErrors: _clearFieldError('vehicle_year'),
+    );
+  }
+
+  void setVehicleColor(String value) {
+    state = state.copyWith(
+      vehicleColor: value,
+      fieldErrors: _clearFieldError('vehicle_color'),
+    );
+  }
+
+  // ─── Document Setters ───
+  void setIdCardFront(File? file) {
+    state = state.copyWith(
+      idCardFront: file,
+      fieldErrors: _clearFieldError('id_card_front'),
+    );
+  }
+
+  void setIdCardBack(File? file) {
+    state = state.copyWith(
+      idCardBack: file,
+      fieldErrors: _clearFieldError('id_card_back'),
+    );
+  }
+
+  void setDriversLicenseFront(File? file) {
+    state = state.copyWith(
+      driversLicenseFront: file,
+      fieldErrors: _clearFieldError('drivers_license_front'),
+    );
+  }
+
+  void setDriversLicenseBack(File? file) {
+    state = state.copyWith(
+      driversLicenseBack: file,
+      fieldErrors: _clearFieldError('drivers_license_back'),
+    );
+  }
+
+  void setRuat(File? file) {
+    state = state.copyWith(
+      ruat: file,
+      fieldErrors: _clearFieldError('ruat'),
+    );
+  }
+
+  void setSoat(File? file) {
+    state = state.copyWith(
+      soat: file,
+      fieldErrors: _clearFieldError('soat'),
+    );
+  }
+
+  void setInsuranceCertificate(File? file) {
+    state = state.copyWith(
+      insuranceCertificate: file,
+      fieldErrors: _clearFieldError('insurance_certificate'),
+    );
+  }
+
+  /// Clear a specific field error when user starts typing
+  FieldErrors _clearFieldError(String field) {
+    final newErrors = Map<String, List<String>>.from(state.fieldErrors.errors);
+    newErrors.remove(field);
+    return FieldErrors(newErrors);
+  }
+
+  /// Extract field errors from backend 422 response
+  FieldErrors _extractFieldErrors(dynamic response) {
+    try {
+      if (response is Map && response['errors'] != null) {
+        final errors = response['errors'] as Map<String, dynamic>;
+        final parsed = <String, List<String>>{};
+        errors.forEach((key, value) {
+          if (value is List) {
+            parsed[key] = value.map((e) => e.toString()).toList();
+          } else {
+            parsed[key] = [value.toString()];
+          }
+        });
+        return FieldErrors(parsed);
+      }
+    } catch (_) {}
+    return const FieldErrors({});
+  }
+
+  // ─── CLIENT-SIDE VALIDATION WITH PER-FIELD ERRORS ───
+
+  /// Validate personal info and return field errors map
+  /// ✅ FIXED: Use state.fullName, state.email, etc. instead of direct access
+  Map<String, List<String>> _validatePersonalInfoClientSide() {
+    final errors = <String, List<String>>{};
+
+    if (state.fullName.trim().isEmpty) {
+      errors['full_name'] = ['El nombre completo es requerido'];
+    } else if (state.fullName.trim().length < 3) {
+      errors['full_name'] = ['El nombre debe tener al menos 3 caracteres'];
+    } else if (state.fullName.trim().length > 255) {
+      errors['full_name'] = ['El nombre no debe exceder 255 caracteres'];
+    }
+
+    if (state.email.trim().isEmpty) {
+      errors['email'] = ['El correo electrónico es requerido'];
+    } else if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+        .hasMatch(state.email.trim())) {
+      errors['email'] = ['El correo electrónico no es válido'];
+    }
+
+    if (state.phone.trim().isEmpty) {
+      errors['phone'] = ['El teléfono es requerido'];
+    } else if (state.phone.trim().length < 8) {
+      errors['phone'] = ['El teléfono debe tener al menos 8 dígitos'];
+    } else if (state.phone.trim().length > 20) {
+      errors['phone'] = ['El teléfono no debe exceder 20 dígitos'];
+    }
+
+    if (state.password.isEmpty) {
+      errors['password'] = ['La contraseña es requerida'];
+    } else if (state.password.length < 8) {
+      errors['password'] = ['La contraseña debe tener al menos 8 caracteres'];
+    }
+
+    return errors;
+  }
+
+  /// Validate vehicle info and return field errors map
+  /// ✅ FIXED: Use state.vehicleType, state.licensePlate, etc.
+  Map<String, List<String>> _validateVehicleInfoClientSide() {
+    final errors = <String, List<String>>{};
+
+    if (state.vehicleType.isEmpty) {
+      errors['vehicle_type'] = ['El tipo de vehículo es requerido'];
+    }
+
+    if (state.licensePlate.trim().isEmpty) {
+      errors['license_plate'] = ['La placa es requerida'];
+    } else if (state.licensePlate.trim().length > 20) {
+      errors['license_plate'] = ['La placa no debe exceder 20 caracteres'];
+    }
+
+    if (state.vehicleModel.trim().isEmpty) {
+      errors['vehicle_model'] = ['El modelo es requerido'];
+    }
+
+    if (state.vehicleYear.trim().isEmpty) {
+      errors['vehicle_year'] = ['El año es requerido'];
+    } else {
+      final year = int.tryParse(state.vehicleYear.trim());
+      if (year == null) {
+        errors['vehicle_year'] = ['El año debe ser un número'];
+      } else if (year < 1990) {
+        errors['vehicle_year'] = ['El año debe ser 1990 o posterior'];
+      } else if (year > DateTime.now().year + 1) {
+        errors['vehicle_year'] = [
+          'El año no puede ser mayor a ${DateTime.now().year + 1}'
+        ];
+      }
+    }
+
+    if (state.vehicleColor.trim().isEmpty) {
+      errors['vehicle_color'] = ['El color del vehículo es requerido'];
+    }
+
+    return errors;
+  }
 
   Future<bool> submitPersonalInfo() async {
-    if (!state.isPersonalInfoValid) {
+    // ✅ CLIENT-SIDE: Show per-field errors immediately
+    final clientErrors = _validatePersonalInfoClientSide();
+    if (clientErrors.isNotEmpty) {
       state = state.copyWith(
-          error: 'Por favor complete todos los campos correctamente');
+        fieldErrors: FieldErrors(clientErrors),
+        error: FieldErrors(clientErrors).firstMessage,
+      );
       return false;
     }
 
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(
+        isLoading: true, error: null, fieldErrors: const FieldErrors({}));
 
     try {
       final response = await ApiService.post(ApiConstants.registerPersonal, {
-        'full_name': state.fullName,
-        'email': state.email,
-        'phone': state.phone,
+        'full_name': state.fullName.trim(),
+        'email': state.email.trim(),
+        'phone': state.phone.trim(),
         'password': state.password,
       });
 
@@ -252,6 +475,23 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
         );
         return false;
       }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 422) {
+        final fieldErrors = _extractFieldErrors(e.response?.data);
+        state = state.copyWith(
+          isLoading: false,
+          fieldErrors: fieldErrors,
+          error: fieldErrors.hasErrors
+              ? fieldErrors.firstMessage
+              : 'Error de validación',
+        );
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Error de conexión: ${e.message}',
+        );
+      }
+      return false;
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -262,9 +502,13 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   }
 
   Future<bool> submitVehicleInfo() async {
-    if (!state.isVehicleInfoValid) {
+    // ✅ CLIENT-SIDE: Show per-field errors immediately
+    final clientErrors = _validateVehicleInfoClientSide();
+    if (clientErrors.isNotEmpty) {
       state = state.copyWith(
-          error: 'Por favor complete todos los campos del vehículo');
+        fieldErrors: FieldErrors(clientErrors),
+        error: FieldErrors(clientErrors).firstMessage,
+      );
       return false;
     }
 
@@ -274,16 +518,17 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       return false;
     }
 
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(
+        isLoading: true, error: null, fieldErrors: const FieldErrors({}));
 
     try {
       final response = await ApiService.post(ApiConstants.registerVehicle, {
         'driver_id': state.driverId,
         'vehicle_type': state.backendVehicleType,
-        'license_plate': state.licensePlate,
-        'vehicle_model': state.vehicleModel,
-        'vehicle_year': state.vehicleYear,
-        'vehicle_color': state.vehicleColor,
+        'license_plate': state.licensePlate.trim(),
+        'vehicle_model': state.vehicleModel.trim(),
+        'vehicle_year': state.vehicleYear.trim(),
+        'vehicle_color': state.vehicleColor.trim(),
       });
 
       if (response['success'] == true) {
@@ -300,6 +545,23 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
         );
         return false;
       }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 422) {
+        final fieldErrors = _extractFieldErrors(e.response?.data);
+        state = state.copyWith(
+          isLoading: false,
+          fieldErrors: fieldErrors,
+          error: fieldErrors.hasErrors
+              ? fieldErrors.firstMessage
+              : 'Error de validación',
+        );
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Error de conexión: ${e.message}',
+        );
+      }
+      return false;
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -311,8 +573,39 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
 
   Future<bool> submitDocuments() async {
     if (!state.areDocumentsComplete) {
+      // ✅ Build per-document errors
+      final errors = <String, List<String>>{};
+      if (state.idCardFront == null || state.idCardFront!.path.isEmpty) {
+        errors['id_card_front'] = ['Foto anverso de carnet requerida'];
+      }
+      if (state.idCardBack == null || state.idCardBack!.path.isEmpty) {
+        errors['id_card_back'] = ['Foto reverso de carnet requerida'];
+      }
+      if (state.driversLicenseFront == null ||
+          state.driversLicenseFront!.path.isEmpty) {
+        errors['drivers_license_front'] = [
+          'Foto anverso de licencia requerida'
+        ];
+      }
+      if (state.driversLicenseBack == null ||
+          state.driversLicenseBack!.path.isEmpty) {
+        errors['drivers_license_back'] = ['Foto reverso de licencia requerida'];
+      }
+      if (state.ruat == null || state.ruat!.path.isEmpty) {
+        errors['ruat'] = ['RUAT requerido'];
+      }
+      if (state.soat == null || state.soat!.path.isEmpty) {
+        errors['soat'] = ['SOAT requerido'];
+      }
+      if (state.insuranceCertificate == null ||
+          state.insuranceCertificate!.path.isEmpty) {
+        errors['insurance_certificate'] = ['Seguro vehicular requerido'];
+      }
+
       state = state.copyWith(
-          error: 'Por favor suba todos los documentos requeridos');
+        fieldErrors: FieldErrors(errors),
+        error: 'Por favor suba todos los documentos requeridos',
+      );
       return false;
     }
 
@@ -322,7 +615,8 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       return false;
     }
 
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(
+        isLoading: true, error: null, fieldErrors: const FieldErrors({}));
 
     try {
       final formData = {
@@ -383,6 +677,23 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
         );
         return false;
       }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 422) {
+        final fieldErrors = _extractFieldErrors(e.response?.data);
+        state = state.copyWith(
+          isLoading: false,
+          fieldErrors: fieldErrors,
+          error: fieldErrors.hasErrors
+              ? fieldErrors.firstMessage
+              : 'Error de validación',
+        );
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Error al subir documentos: ${e.message}',
+        );
+      }
+      return false;
     } catch (e) {
       state = state.copyWith(
         isLoading: false,

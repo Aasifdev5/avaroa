@@ -209,6 +209,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // STEP 1: PERSONAL INFO — ALL FIELDS WITH ERROR DISPLAY
+  // ═══════════════════════════════════════════════════════════════
   Widget _buildPersonalInfoPage(
       RegistrationState state, RegistrationNotifier notifier) {
     return SingleChildScrollView(
@@ -229,42 +232,80 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             style: GoogleFonts.inter(color: AppColors.surface),
           ),
           const SizedBox(height: 24),
+
+          // ✅ FULL NAME with error
           CustomTextField(
-            label: 'Nombre Completo',
+            label: 'Nombre Completo *',
             hint: 'Ej: Juan Pérez López',
             controller: _nameController,
             prefixIcon: Icons.person_outline,
+            errorText: state.fieldErrors.getError('full_name'),
             onChanged: notifier.setFullName,
           ),
           const SizedBox(height: 16),
+
+          // ✅ EMAIL with error (shows "Este correo ya está registrado")
           CustomTextField(
-            label: 'Correo Electrónico',
+            label: 'Correo Electrónico *',
             hint: 'ejemplo@email.com',
             controller: _emailController,
             prefixIcon: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
+            errorText: state.fieldErrors.getError('email'),
             onChanged: notifier.setEmail,
           ),
           const SizedBox(height: 16),
+
+          // ✅ PHONE with error
           CustomTextField(
-            label: 'Teléfono',
+            label: 'Teléfono *',
             hint: '70000000',
             controller: _phoneController,
             prefixIcon: Icons.phone_outlined,
             keyboardType: TextInputType.phone,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            errorText: state.fieldErrors.getError('phone'),
             onChanged: notifier.setPhone,
           ),
           const SizedBox(height: 16),
+
+          // ✅ PASSWORD with error
           CustomTextField(
-            label: 'Contraseña',
-            hint: 'Mínimo 6 caracteres',
+            label: 'Contraseña *',
+            hint: 'Mínimo 8 caracteres',
             controller: _passwordController,
             prefixIcon: Icons.lock_outline,
             obscureText: true,
+            errorText: state.fieldErrors.getError('password'),
             onChanged: notifier.setPassword,
           ),
+          const SizedBox(height: 8),
+          // Password hint
+          Row(
+            children: [
+              Icon(
+                state.password.length >= 8
+                    ? Icons.check_circle
+                    : Icons.info_outline,
+                size: 14,
+                color: state.password.length >= 8
+                    ? AppColors.success
+                    : AppColors.surface,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Mínimo 8 caracteres',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: state.password.length >= 8
+                      ? AppColors.success
+                      : AppColors.surface,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 32),
+
           CustomButton(
             text: state.isLoading ? 'Procesando...' : 'Continuar',
             onPressed: state.isLoading
@@ -285,18 +326,24 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // STEP 2: VEHICLE INFO — ALL FIELDS WITH ERROR DISPLAY
+  // ═══════════════════════════════════════════════════════════════
   Widget _buildVehicleInfoPage(
       RegistrationState state, RegistrationNotifier notifier) {
     final vehicleTypes = [
-      'Moto Restaurant',
-      'Moto Veloz',
-      'Moto Socorro',
-      'Moto Taxi',
-      'Móvil',
-      'Móvil Vagoneta',
-      'Móvil Ipsum',
-      'Móvil Parrilla',
+      'Moto',
+      'Auto',
+      'Minivan',
+      'Camión',
     ];
+
+    final vehicleDescriptions = {
+      'Moto': '🛵 Rápida y económica — paquetes pequeños',
+      'Auto': '🚗 Paquetes medianos — sedan, hatchback',
+      'Minivan': '🚐 Varios paquetes o carga mediana',
+      'Camión': '🚛 Mudanzas o cargas grandes',
+    };
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -312,31 +359,44 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Detalles del vehículo que usará para entregas',
+            'Seleccione la categoría que coincide con el servicio que ofrecerá',
             style: GoogleFonts.inter(color: AppColors.surface),
           ),
           const SizedBox(height: 24),
-          _buildVehicleTypeDropdown(state, notifier, vehicleTypes),
+
+          // ✅ VEHICLE TYPE with error
+          _buildFieldLabel('Tipo de Vehículo *'),
+          const SizedBox(height: 8),
+          _buildVehicleTypeDropdown(
+              state, notifier, vehicleTypes, vehicleDescriptions),
           const SizedBox(height: 16),
+
+          // ✅ LICENSE PLATE with error
           CustomTextField(
-            label: 'Placa del Vehículo',
+            label: 'Placa del Vehículo *',
             hint: 'ABC-1234',
             controller: _plateController,
             prefixIcon: Icons.confirmation_number_outlined,
             textCapitalization: TextCapitalization.characters,
+            errorText: state.fieldErrors.getError('license_plate'),
             onChanged: notifier.setLicensePlate,
           ),
           const SizedBox(height: 16),
+
+          // ✅ VEHICLE MODEL with error
           CustomTextField(
-            label: 'Modelo del Vehículo',
+            label: 'Modelo del Vehículo *',
             hint: 'Ej: Toyota Hilux 2020',
             controller: _modelController,
             prefixIcon: Icons.directions_car_outlined,
+            errorText: state.fieldErrors.getError('vehicle_model'),
             onChanged: notifier.setVehicleModel,
           ),
           const SizedBox(height: 16),
+
+          // ✅ VEHICLE YEAR with error
           CustomTextField(
-            label: 'Año del Vehículo',
+            label: 'Año del Vehículo *',
             hint: '2020',
             controller: _yearController,
             prefixIcon: Icons.calendar_today_outlined,
@@ -345,18 +405,23 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(4),
             ],
+            errorText: state.fieldErrors.getError('vehicle_year'),
             onChanged: notifier.setVehicleYear,
           ),
           const SizedBox(height: 16),
+
+          // ✅ VEHICLE COLOR with error
           CustomTextField(
-            label: 'Color del Vehículo',
+            label: 'Color del Vehículo *',
             hint: 'Ej: Rojo, Azul, Gris, Blanco',
             controller: _colorController,
             prefixIcon: Icons.color_lens_outlined,
             textCapitalization: TextCapitalization.words,
+            errorText: state.fieldErrors.getError('vehicle_color'),
             onChanged: notifier.setVehicleColor,
           ),
           const SizedBox(height: 32),
+
           Row(
             children: [
               Expanded(
@@ -396,50 +461,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
   }
 
-  Widget _buildVehicleTypeDropdown(RegistrationState state,
-      RegistrationNotifier notifier, List<String> types) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Tipo de Vehículo',
-          style: GoogleFonts.inter(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.dark,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.surface.withOpacity(0.2)),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: state.vehicleType.isEmpty ? null : state.vehicleType,
-              hint: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text('Seleccione tipo de vehículo',
-                    style: GoogleFonts.inter(color: AppColors.surface)),
-              ),
-              isExpanded: true,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              items: types
-                  .map((type) => DropdownMenuItem(
-                        value: type,
-                        child: Text(type, style: GoogleFonts.inter()),
-                      ))
-                  .toList(),
-              onChanged: (value) => notifier.setVehicleType(value ?? ''),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
+  // ═══════════════════════════════════════════════════════════════
+  // STEP 3: DOCUMENTS — ALL 7 DOCUMENTS WITH ERROR DISPLAY
+  // ═══════════════════════════════════════════════════════════════
   Widget _buildDocumentsPage(
       RegistrationState state, RegistrationNotifier notifier) {
     return SingleChildScrollView(
@@ -460,11 +484,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             style: GoogleFonts.inter(color: AppColors.surface),
           ),
           const SizedBox(height: 24),
+
+          // 1. ID Card Front
           _buildDocumentCard(
             title: 'Carnet de Identidad - Anverso',
             subtitle: 'Foto clara del frente de su CI',
             icon: Icons.credit_card_outlined,
             file: state.idCardFront,
+            fieldError: state.fieldErrors.getError('id_card_front'),
             onPick: (source) => _pickDocument(notifier.setIdCardFront, source),
             onRemove: () => notifier.setIdCardFront(null),
             onPreview: state.idCardFront != null
@@ -473,11 +500,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
+
+          // 2. ID Card Back
           _buildDocumentCard(
             title: 'Carnet de Identidad - Reverso',
             subtitle: 'Foto clara de la parte de atrás de su CI',
             icon: Icons.credit_card_outlined,
             file: state.idCardBack,
+            fieldError: state.fieldErrors.getError('id_card_back'),
             onPick: (source) => _pickDocument(notifier.setIdCardBack, source),
             onRemove: () => notifier.setIdCardBack(null),
             onPreview: state.idCardBack != null
@@ -486,11 +516,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
+
+          // 3. License Front
           _buildDocumentCard(
             title: 'Licencia de Conducir - Anverso',
             subtitle: 'Foto clara del frente de su licencia',
             icon: Icons.contact_page_outlined,
             file: state.driversLicenseFront,
+            fieldError: state.fieldErrors.getError('drivers_license_front'),
             onPick: (source) =>
                 _pickDocument(notifier.setDriversLicenseFront, source),
             onRemove: () => notifier.setDriversLicenseFront(null),
@@ -500,11 +533,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
+
+          // 4. License Back
           _buildDocumentCard(
             title: 'Licencia de Conducir - Reverso',
             subtitle: 'Foto clara de la parte de atrás de su licencia',
             icon: Icons.contact_page_outlined,
             file: state.driversLicenseBack,
+            fieldError: state.fieldErrors.getError('drivers_license_back'),
             onPick: (source) =>
                 _pickDocument(notifier.setDriversLicenseBack, source),
             onRemove: () => notifier.setDriversLicenseBack(null),
@@ -514,11 +550,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
+
+          // 5. RUAT
           _buildDocumentCard(
             title: 'RUAT',
             subtitle: 'Registro Único de Automotor',
             icon: Icons.article_outlined,
             file: state.ruat,
+            fieldError: state.fieldErrors.getError('ruat'),
             onPick: (source) => _pickDocument(notifier.setRuat, source),
             onRemove: () => notifier.setRuat(null),
             onPreview: state.ruat != null
@@ -526,11 +565,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
+
+          // 6. SOAT
           _buildDocumentCard(
             title: 'SOAT',
             subtitle: 'Seguro Obligatorio de Accidentes de Tránsito',
             icon: Icons.fact_check_outlined,
             file: state.soat,
+            fieldError: state.fieldErrors.getError('soat'),
             onPick: (source) => _pickDocument(notifier.setSoat, source),
             onRemove: () => notifier.setSoat(null),
             onPreview: state.soat != null
@@ -538,11 +580,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 16),
+
+          // 7. Insurance Certificate
           _buildDocumentCard(
             title: 'Seguro Vehicular',
             subtitle: 'Póliza de seguro vigente',
             icon: Icons.shield_outlined,
             file: state.insuranceCertificate,
+            fieldError: state.fieldErrors.getError('insurance_certificate'),
             onPick: (source) =>
                 _pickDocument(notifier.setInsuranceCertificate, source),
             onRemove: () => notifier.setInsuranceCertificate(null),
@@ -552,6 +597,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 : null,
           ),
           const SizedBox(height: 32),
+
           Row(
             children: [
               Expanded(
@@ -584,26 +630,139 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  // HELPER WIDGETS
+  // ═══════════════════════════════════════════════════════════════
+
+  /// Field label with required indicator
+  Widget _buildFieldLabel(String label) {
+    return Text(
+      label,
+      style: GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: AppColors.dark,
+      ),
+    );
+  }
+
+  Widget _buildVehicleTypeDropdown(
+    RegistrationState state,
+    RegistrationNotifier notifier,
+    List<String> types,
+    Map<String, String> descriptions,
+  ) {
+    final hasError = state.fieldErrors.getError('vehicle_type') != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: hasError
+                  ? AppColors.danger
+                  : AppColors.surface.withOpacity(0.2),
+              width: hasError ? 2 : 1,
+            ),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: state.vehicleType.isEmpty ? null : state.vehicleType,
+              hint: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'Seleccione tipo de vehículo',
+                  style: GoogleFonts.inter(color: AppColors.surface),
+                ),
+              ),
+              isExpanded: true,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              borderRadius: BorderRadius.circular(12),
+              items: types.map((type) {
+                return DropdownMenuItem(
+                  value: type,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        type,
+                        style: GoogleFonts.inter(
+                            fontWeight: FontWeight.w600, fontSize: 15),
+                      ),
+                      Text(
+                        descriptions[type] ?? '',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: AppColors.surface,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+              onChanged: (value) => notifier.setVehicleType(value ?? ''),
+            ),
+          ),
+        ),
+        // Error text below dropdown
+        if (hasError) ...[
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, size: 14, color: AppColors.danger),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    state.fieldErrors.getError('vehicle_type')!,
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildDocumentCard({
     required String title,
     required String subtitle,
     required IconData icon,
     required File? file,
+    String? fieldError,
     required Function(FileSource) onPick,
     required VoidCallback onRemove,
     VoidCallback? onPreview,
   }) {
     final hasFile = file != null && file.path.isNotEmpty;
+    final hasError = fieldError != null;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: hasFile ? AppColors.success.withOpacity(0.05) : AppColors.white,
+        color: hasError
+            ? AppColors.danger.withOpacity(0.05)
+            : hasFile
+                ? AppColors.success.withOpacity(0.05)
+                : AppColors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color:
-              hasFile ? AppColors.success : AppColors.surface.withOpacity(0.2),
-          width: hasFile ? 2 : 1,
+          color: hasError
+              ? AppColors.danger
+              : hasFile
+                  ? AppColors.success
+                  : AppColors.surface.withOpacity(0.2),
+          width: hasError || hasFile ? 2 : 1,
         ),
       ),
       child: Column(
@@ -614,14 +773,24 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: hasFile
-                      ? AppColors.success.withOpacity(0.1)
-                      : AppColors.primary.withOpacity(0.1),
+                  color: hasError
+                      ? AppColors.danger.withOpacity(0.1)
+                      : hasFile
+                          ? AppColors.success.withOpacity(0.1)
+                          : AppColors.primary.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  hasFile ? Icons.check_circle : icon,
-                  color: hasFile ? AppColors.success : AppColors.primary,
+                  hasError
+                      ? Icons.error_outline
+                      : hasFile
+                          ? Icons.check_circle
+                          : icon,
+                  color: hasError
+                      ? AppColors.danger
+                      : hasFile
+                          ? AppColors.success
+                          : AppColors.primary,
                 ),
               ),
               const SizedBox(width: 16),
@@ -634,13 +803,25 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       style: GoogleFonts.inter(
                         fontWeight: FontWeight.w600,
                         fontSize: 15,
-                        color: hasFile ? AppColors.success : AppColors.dark,
+                        color: hasError
+                            ? AppColors.danger
+                            : hasFile
+                                ? AppColors.success
+                                : AppColors.dark,
                       ),
                     ),
                     Text(
-                      hasFile ? 'Documento cargado' : subtitle,
+                      hasError
+                          ? fieldError!
+                          : hasFile
+                              ? 'Documento cargado'
+                              : subtitle,
                       style: GoogleFonts.inter(
-                        color: hasFile ? AppColors.success : AppColors.surface,
+                        color: hasError
+                            ? AppColors.danger
+                            : hasFile
+                                ? AppColors.success
+                                : AppColors.surface,
                         fontSize: 12,
                       ),
                     ),

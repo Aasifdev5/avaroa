@@ -26,6 +26,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     });
   }
 
+  Future<void> _onRefresh() async {
+    await ref.read(documentProvider.notifier).fetchDocuments();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(documentProvider);
@@ -76,14 +80,44 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : state.error != null
               ? _buildErrorState(state.error!)
-              : ListView.builder(
-                  padding: const EdgeInsets.all(20),
-                  itemCount: state.documents.length,
-                  itemBuilder: (context, index) {
-                    final doc = state.documents[index];
-                    return _buildDocumentCard(context, ref, doc, index);
-                  },
-                ),
+              : state.documents.isEmpty
+                  ? _buildEmptyState()
+                  : RefreshIndicator(
+                      onRefresh: _onRefresh,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(20),
+                        itemCount: state.documents.length,
+                        itemBuilder: (context, index) {
+                          final doc = state.documents[index];
+                          return _buildDocumentCard(context, ref, doc, index);
+                        },
+                      ),
+                    ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.folder_open, size: 64, color: Colors.grey[300]),
+          const SizedBox(height: 16),
+          Text(
+            'Sin documentos',
+            style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey[600],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'No hay documentos configurados',
+            style: GoogleFonts.inter(color: Colors.grey[500]),
+          ),
+        ],
+      ),
     );
   }
 

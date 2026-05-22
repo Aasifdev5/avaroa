@@ -12,14 +12,20 @@ class AuthState {
   final bool isAuthenticated;
   final bool isLoading;
   final String? error;
+  final String? errorCode;
+  final String? approvalStatus;
+  final bool? isVerified;
   final User? user;
   final String? token;
-  final String? driverStatus; // pending, under_review, available, etc.
+  final String? driverStatus;
 
   AuthState({
     this.isAuthenticated = false,
     this.isLoading = false,
     this.error,
+    this.errorCode,
+    this.approvalStatus,
+    this.isVerified,
     this.user,
     this.token,
     this.driverStatus,
@@ -29,6 +35,9 @@ class AuthState {
     bool? isAuthenticated,
     bool? isLoading,
     String? error,
+    String? errorCode,
+    String? approvalStatus,
+    bool? isVerified,
     User? user,
     String? token,
     String? driverStatus,
@@ -37,22 +46,36 @@ class AuthState {
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isLoading: isLoading ?? this.isLoading,
       error: error ?? this.error,
+      errorCode: errorCode ?? this.errorCode,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
+      isVerified: isVerified ?? this.isVerified,
       user: user ?? this.user,
       token: token ?? this.token,
       driverStatus: driverStatus ?? this.driverStatus,
     );
+  }
+
+  /// ✅ Getter en AuthState para poder usarlo desde ref.watch(authProvider)
+  bool get isFullyVerified {
+    return approvalStatus == 'approved' && (isVerified ?? false);
+  }
+
+  bool get canGoOnline {
+    return driverStatus == 'available' || driverStatus == 'offline';
+  }
+
+  bool get isPendingApproval {
+    return approvalStatus == 'pending' || approvalStatus == 'under_review';
   }
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier() : super(AuthState());
 
-  // ✅ Add this method to validate existing session
   Future<bool> validateSession() async {
     state = state.copyWith(isLoading: true);
 
     try {
-      // Try to fetch driver profile to validate token
       final response = await ApiService.get(ApiConstants.driverProfile);
 
       if (response['success'] == true) {
@@ -65,6 +88,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           isLoading: false,
           token: token,
           driverStatus: data['status'] ?? 'offline',
+          approvalStatus: data['approval_status'] ?? 'pending',
+          isVerified: data['is_verified'] ?? false,
           user: User(
             id: profileData['id']?.toString() ?? '0',
             name: profileData['fullName'] ?? '',
@@ -76,14 +101,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         return true;
       } else {
         await ApiService.clearToken();
-        state = state.copyWith(
-          isLoading: false,
-          isAuthenticated: false,
-        );
+        state = state.copyWith(isLoading: false, isAuthenticated: false);
         return false;
       }
     } catch (e) {
-      // Token is invalid or expired
       await ApiService.clearToken();
       state = state.copyWith(
         isLoading: false,
@@ -95,7 +116,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> login(String email, String password) async {
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(
+      isLoading: true,
+      error: null,
+      errorCode: null,
+      approvalStatus: null,
+      isVerified: null,
+    );
 
     try {
       final response = await ApiService.post(ApiConstants.login, {
@@ -109,7 +136,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final userData = data['user'] as Map<String, dynamic>;
         final driverData = data['driver'] as Map<String, dynamic>;
 
-        // Set token for future requests
         await ApiService.setToken(token);
 
         state = state.copyWith(
@@ -117,6 +143,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           isLoading: false,
           token: token,
           driverStatus: driverData['status'] as String?,
+          approvalStatus: driverData['approval_status'] as String?,
+          isVerified: driverData['is_verified'] as bool?,
           user: User(
             id: userData['id'].toString(),
             name: userData['name'] as String,
@@ -130,7 +158,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = state.copyWith(
           isLoading: false,
           isAuthenticated: false,
-          error: response['message'] ?? 'Login failed',
+          error: response['message'] ?? 'Error al iniciar sesión',
+          errorCode: response['code'],
+          approvalStatus: response['approval_status'],
+          isVerified: response['is_verified'],
         );
       }
     } catch (e) {
@@ -146,27 +177,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       await ApiService.post(ApiConstants.logout, {});
     } catch (e) {
-      // Ignore logout errors
+      // Ignore
     }
-
-    // Clear token and state
     await ApiService.clearToken();
     state = AuthState();
   }
 
   void clearError() {
-    state = state.copyWith(error: null);
-  }
-
-  // Check if driver can go online (approved status)
-  bool get canGoOnline {
-    final status = state.driverStatus;
-    return status == 'available' || status == 'offline';
-  }
-
-  // Check if driver is pending approval
-  bool get isPendingApproval {
-    final status = state.driverStatus;
-    return status == 'pending' || status == 'under_review';
+    state = state.copyWith(
+      error: null,
+      errorCode: null,
+      approvalStatus: null,
+      isVerified: null,
+    );
   }
 }

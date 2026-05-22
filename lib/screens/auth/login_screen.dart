@@ -25,22 +25,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    // FIX: Set system UI overlay to extend behind navigation bar
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.transparent, // ADD THIS
-        systemNavigationBarIconBrightness: Brightness.light, // ADD THIS
-        systemNavigationBarDividerColor:
-            Colors.transparent, // ADD THIS - removes the divider line
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarDividerColor: Colors.transparent,
       ),
     );
-
-    // FIX: Enable edge-to-edge mode to extend content behind system navigation bar
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.edgeToEdge,
-    );
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
   @override
@@ -50,33 +44,186 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  /// 🎨 Diálogo para conductor NO verificado (pending / under_review)
+  void _showVerificationDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.dark,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: AppColors.accent.withOpacity(0.3)),
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withOpacity(0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.pending_actions_rounded,
+                color: AppColors.accent,
+                size: 48,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Cuenta en verificación',
+              style: GoogleFonts.inter(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: AppColors.white.withOpacity(0.75),
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Por favor, espera la confirmación del administrador.',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                color: AppColors.white.withOpacity(0.5),
+                fontStyle: FontStyle.italic,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: CustomButton(
+              text: 'Entendido',
+              onPressed: () => Navigator.of(context).pop(),
+              color: AppColors.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 🎨 Diálogo para cuenta SUSPENDIDA
+  void _showSuspendedDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.dark,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: AppColors.danger.withOpacity(0.3)),
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withOpacity(0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.block_rounded,
+                color: AppColors.danger,
+                size: 48,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Cuenta suspendida',
+              style: GoogleFonts.inter(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: AppColors.white.withOpacity(0.75),
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: CustomButton(
+              text: 'Entendido',
+              onPressed: () => Navigator.of(context).pop(),
+              color: AppColors.danger,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
 
     ref.listen(authProvider, (previous, next) {
-      if (next.isAuthenticated && !next.isLoading) {
+      // ✅ Navegar si está autenticado y verificado
+      if (next.isAuthenticated && !next.isLoading && next.isFullyVerified) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (context) => const MainScreen()),
           (route) => false,
         );
       }
 
+      // ⚠️ Manejar errores específicos por código
       if (next.error != null && next.error != previous?.error) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(next.error!),
-            backgroundColor: AppColors.danger,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        if (next.errorCode == 'driver_not_verified') {
+          _showVerificationDialog(next.error!);
+        } else if (next.errorCode == 'account_suspended') {
+          _showSuspendedDialog(next.error!);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                next.error!,
+                style: GoogleFonts.inter(fontWeight: FontWeight.w500),
+              ),
+              backgroundColor: AppColors.danger,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              margin: const EdgeInsets.all(16),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        }
       }
     });
 
     return Scaffold(
-      // FIX: Extend body behind system navigation bar
       extendBodyBehindAppBar: true,
-      extendBody: true, // ADD THIS
+      extendBody: true,
       resizeToAvoidBottomInset: true,
       body: Container(
         decoration: const BoxDecoration(
@@ -90,12 +237,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ],
           ),
         ),
-        // FIX: Ensure container fills entire screen including system nav bar area
         height: MediaQuery.of(context).size.height +
             MediaQuery.of(context).padding.bottom,
         child: SafeArea(
-          // FIX: Set bottom to false to allow gradient to extend behind nav bar
-          bottom: false, // ADD THIS
+          bottom: false,
           child: SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
             padding: const EdgeInsets.all(24),
@@ -242,7 +387,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                 ),
-                // FIX: Add bottom padding to account for system navigation bar height
                 SizedBox(height: MediaQuery.of(context).padding.bottom + 24),
               ],
             ),

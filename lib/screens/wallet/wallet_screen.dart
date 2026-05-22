@@ -711,7 +711,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   void _showRechargeDialog(BuildContext context) {
-    final amounts = [50, 100, 200, 500];
+    // ✅ UPDATED: Added 200 to the amounts list (now 10 buttons)
+    final amounts = [10, 20, 30, 40, 50, 85, 100, 125, 160, 200];
     final walletState = ref.read(walletProvider);
 
     showModalBottomSheet(
@@ -771,9 +772,11 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              // ✅ UPDATED: Wrap with better spacing for 10 chips
               Wrap(
-                spacing: 12,
-                runSpacing: 12,
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.start,
                 children: amounts
                     .map((amount) => _buildAmountChip(amount, context))
                     .toList(),
@@ -834,15 +837,20 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     );
   }
 
+  // ✅ UPDATED: More compact chip design to fit 10 amounts nicely
   Widget _buildAmountChip(int amount, BuildContext context) {
     return ActionChip(
-      avatar: Icon(Icons.attach_money, size: 18, color: AppColors.primary),
+      avatar: Icon(Icons.attach_money, size: 16, color: AppColors.primary),
       label: Text(
         '$amount Bs',
-        style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+        style: GoogleFonts.inter(
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
       ),
-      backgroundColor: AppColors.primary.withOpacity(0.1),
-      side: BorderSide.none,
+      backgroundColor: AppColors.primary.withOpacity(0.08),
+      side: BorderSide(color: AppColors.primary.withOpacity(0.2)),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       onPressed: () {
         Navigator.pop(context);
         _openWhatsAppWithAmount(amount);
@@ -861,7 +869,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       'Fecha: ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
     );
 
-    final url = 'https://wa.me/59162095357?text=$message';
+    final url = 'https://wa.me/59172966196?text=$message';
 
     try {
       if (await canLaunchUrl(Uri.parse(url))) {
@@ -923,7 +931,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           'Adjunto comprobante de pago...',
         );
 
-        final url = 'https://wa.me/59162095357?text=$message';
+        final url = 'https://wa.me/59172966196?text=$message';
 
         if (await canLaunchUrl(Uri.parse(url))) {
           await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);

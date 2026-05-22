@@ -62,11 +62,9 @@ class DriverDocument {
 
 class DocumentState {
   final List<DriverDocument> documents;
-
   final bool isLoading;
   final bool isUploading;
-
-  final String? uploadingDocumentId; // ✅ FIXED
+  final String? uploadingDocumentId;
   final String? error;
   final String? uploadProgress;
 
@@ -98,7 +96,6 @@ class DocumentState {
   }
 
   int get verifiedCount => documents.where((d) => d.isVerified).length;
-
   int get totalCount => documents.length;
 
   double get completionPercentage =>
@@ -109,6 +106,17 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
   final Dio _dio = DioClient.instance;
 
   DocumentNotifier() : super(DocumentState());
+
+  // 🔥 REQUIRED DOCUMENTS — adjust 'type' strings to match your backend exactly
+  final List<Map<String, String>> _requiredDocuments = [
+    {'type': 'id_card_front', 'name': 'Carnet de Identidad - Anverso'},
+    {'type': 'id_card_back', 'name': 'Carnet de Identidad - Reverso'},
+    {'type': 'license_front', 'name': 'Licencia de Conducir - Anverso'},
+    {'type': 'license_back', 'name': 'Licencia de Conducir - Reverso'},
+    {'type': 'ruat', 'name': 'RUAT'},
+    {'type': 'soat', 'name': 'SOAT'},
+    {'type': 'insurance', 'name': 'Seguro Vehicular'},
+  ];
 
   DocumentStatus _mapStatus(String? status) {
     switch (status) {
@@ -130,7 +138,8 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
       if (res.data['success'] == true) {
         final List data = res.data['data'] ?? [];
 
-        final docs = data.map((json) {
+        // Parse backend documents
+        final backendDocs = data.map((json) {
           return DriverDocument(
             id: json['id'].toString(),
             type: json['type'] ?? '',
@@ -147,8 +156,32 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
           );
         }).toList();
 
+        // 🔥 MERGE: Use backend doc if present, otherwise create placeholder
+        final Map<String, DriverDocument> backendMap = {
+          for (var d in backendDocs) d.type: d
+        };
+
+        final List<DriverDocument> mergedDocs = _requiredDocuments.map((req) {
+          final type = req['type']!;
+          final name = req['name']!;
+          return backendMap[type] ??
+              DriverDocument(
+                id: 'placeholder_$type',
+                type: type,
+                name: name,
+                status: DocumentStatus.pending,
+              );
+        }).toList();
+
+        // Append any extra documents returned by backend that aren't in required list
+        for (final d in backendDocs) {
+          if (!_requiredDocuments.any((r) => r['type'] == d.type)) {
+            mergedDocs.add(d);
+          }
+        }
+
         state = state.copyWith(
-          documents: docs,
+          documents: mergedDocs,
           isLoading: false,
         );
       } else {
@@ -213,17 +246,13 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
         },
       );
 
-      // ✅ SAFETY: Ensure valid response structure
       if (res.data == null || res.data['success'] != true) {
         throw Exception(res.data?['message'] ?? 'Upload failed');
       }
 
       final data = res.data['data'] ?? {};
 
-      // ✅ IMPORTANT: Ignore auth_token completely
-      // (even if backend sends it)
-      // DO NOT CALL ApiService.setToken here
-
+      // Backend returns real ID — replace placeholder ID if present
       state = state.copyWith(
         isUploading: false,
         uploadingDocumentId: null,
@@ -249,7 +278,6 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
         uploadProgress: null,
         error: e.toString(),
       );
-
       return false;
     }
   }

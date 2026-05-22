@@ -34,7 +34,8 @@ class _VerificationPendingScreenState
           await ApiService.get('${ApiConstants.registerStatus}/$driverId');
       final data = response['data'] ?? response;
 
-      final status = data['status'] as String?;
+      final approvalStatus = data['approval_status'] as String? ?? 'pending';
+      final isVerified = data['is_verified'] as bool? ?? false;
       final canLogin = data['can_login'] as bool? ?? false;
       final message = data['message'] as String?;
 
@@ -43,10 +44,11 @@ class _VerificationPendingScreenState
         _statusMessage = message;
       });
 
-      if (canLogin && mounted) {
+      // ✅ CORREGIDO: can_login ahora depende de approval_status + is_verified
+      if (canLogin && isVerified && approvalStatus == 'approved' && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('¡Cuenta aprobada! Puede iniciar sesión.'),
+            content: const Text('¡Cuenta aprobada! Puedes iniciar sesión.'),
             backgroundColor: AppColors.success,
           ),
         );
@@ -55,17 +57,17 @@ class _VerificationPendingScreenState
           context,
           MaterialPageRoute(builder: (_) => const LoginScreen()),
         );
-      } else if (status == 'suspended') {
+      } else if (approvalStatus == 'suspended') {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(message ?? 'Cuenta suspendida. Contacte soporte.'),
+            content: Text(message ?? 'Cuenta suspendida. Contacta a soporte.'),
             backgroundColor: AppColors.danger,
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(message ?? 'Su solicitud sigue en revisión.'),
+            content: Text(message ?? 'Tu solicitud sigue en revisión.'),
             backgroundColor: AppColors.primary,
           ),
         );
@@ -97,7 +99,6 @@ class _VerificationPendingScreenState
         ),
         child: SafeArea(
           child: SingleChildScrollView(
-            // FIXED: Added scrolling
             physics: const AlwaysScrollableScrollPhysics(),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -146,7 +147,7 @@ class _VerificationPendingScreenState
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
-                          'Estamos revisando sus documentos. Esto generalmente toma 24-48 horas. Será notificado una vez aprobado.',
+                          'Estamos revisando tus documentos. Esto generalmente toma 24-48 horas. Serás notificado una vez aprobado.',
                           textAlign: TextAlign.center,
                           style: GoogleFonts.inter(
                             fontSize: 14,
@@ -261,7 +262,6 @@ class _VerificationPendingScreenState
         ),
         const SizedBox(width: 10),
         Expanded(
-          // FIXED: Added Expanded to prevent text overflow
           child: Text(
             text,
             style: GoogleFonts.inter(
