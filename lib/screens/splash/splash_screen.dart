@@ -137,7 +137,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   Widget _buildLogo() {
     return Image.asset(
-      'assets/avaroa.png',
+      'assets/icon-removebg.png',
       width: 280,
       fit: BoxFit.contain,
     )

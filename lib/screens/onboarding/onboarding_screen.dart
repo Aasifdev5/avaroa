@@ -188,7 +188,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
             child: ClipOval(
               child: Image.asset(
-                'assets/logo.png',
+                'assets/icon-removebg.png',
                 width: 160,
                 height: 160,
                 fit: BoxFit.contain,

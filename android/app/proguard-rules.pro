@@ -1,0 +1,2 @@
+-keep class com.your.package.name.data.models.** { *; }
+-keep class com.your.package.name.core.enums.** { *; }

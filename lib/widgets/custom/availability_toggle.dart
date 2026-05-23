@@ -39,7 +39,7 @@ class AvailabilityToggle extends ConsumerWidget {
     bool isBlockedState = isBlocked || hasInsufficientBalance;
 
     if (isBlockedState) {
-      statusColor = AppColors.danger;
+      statusColor = AppColors.brandBlue;
       statusText = 'Cuenta Bloqueada';
       statusIcon = Icons.block;
       canToggle = false;
@@ -146,7 +146,7 @@ class AvailabilityToggle extends ConsumerWidget {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.danger,
+                        color: AppColors.brandBlue,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -236,7 +236,7 @@ class AvailabilityToggle extends ConsumerWidget {
             'Saldo insuficiente. Necesitas recargar para conectarte.',
             style: GoogleFonts.inter(),
           ),
-          backgroundColor: AppColors.danger,
+          backgroundColor: AppColors.brandBlue,
           action: SnackBarAction(
             label: 'RECARGAR',
             textColor: AppColors.white,
