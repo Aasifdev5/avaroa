@@ -1,4 +1,3 @@
-// lib/screens/auth/registration_screen.dart
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +29,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   late final TextEditingController _yearController;
   late final TextEditingController _colorController;
 
+  // Validation state for real-time feedback
+  bool _isNameValid = false;
+  bool _isEmailValid = false;
+  bool _isPhoneValid = false;
+  bool _isPasswordValid = false;
+  String? _passwordError;
+  String? _phoneError;
+
   @override
   void initState() {
     super.initState();
@@ -43,6 +50,66 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     _modelController = TextEditingController(text: state.vehicleModel);
     _yearController = TextEditingController(text: state.vehicleYear);
     _colorController = TextEditingController(text: state.vehicleColor);
+
+    // Add listeners for real-time validation
+    _nameController.addListener(() => _validateName(_nameController.text));
+    _emailController.addListener(() => _validateEmail(_emailController.text));
+    _phoneController.addListener(() => _validatePhone(_phoneController.text));
+    _passwordController
+        .addListener(() => _validatePassword(_passwordController.text));
+  }
+
+  // Real-time validation methods
+  void _validateName(String value) {
+    setState(() {
+      if (value.isEmpty) {
+        _isNameValid = false;
+      } else if (value.length < 3) {
+        _isNameValid = false;
+      } else {
+        _isNameValid = true;
+      }
+    });
+  }
+
+  void _validateEmail(String value) {
+    setState(() {
+      final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+      _isEmailValid = value.isNotEmpty && emailRegex.hasMatch(value);
+    });
+  }
+
+  void _validatePhone(String value) {
+    setState(() {
+      if (value.isEmpty) {
+        _isPhoneValid = false;
+        _phoneError = null;
+      } else if (value.length < 8) {
+        _isPhoneValid = false;
+        _phoneError = 'El teléfono debe tener al menos 8 dígitos';
+      } else if (value.length > 20) {
+        _isPhoneValid = false;
+        _phoneError = 'El teléfono no debe exceder 20 dígitos';
+      } else {
+        _isPhoneValid = true;
+        _phoneError = null;
+      }
+    });
+  }
+
+  void _validatePassword(String value) {
+    setState(() {
+      if (value.isEmpty) {
+        _isPasswordValid = false;
+        _passwordError = null;
+      } else if (value.length < 8) {
+        _isPasswordValid = false;
+        _passwordError = 'La contraseña debe tener al menos 8 caracteres';
+      } else {
+        _isPasswordValid = true;
+        _passwordError = null;
+      }
+    });
   }
 
   @override
@@ -78,8 +145,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             content: Text(next.error!),
             backgroundColor: AppColors.danger,
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            duration: const Duration(seconds: 4),
           ),
         );
         notifier.clearError();
@@ -210,10 +279,13 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // STEP 1: PERSONAL INFO — ALL FIELDS WITH ERROR DISPLAY
+  // STEP 1: PERSONAL INFO — ENHANCED VALIDATION
   // ═══════════════════════════════════════════════════════════════
   Widget _buildPersonalInfoPage(
       RegistrationState state, RegistrationNotifier notifier) {
+    final canContinue =
+        _isNameValid && _isEmailValid && _isPhoneValid && _isPasswordValid;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -233,82 +305,167 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 24),
 
-          // ✅ FULL NAME with error
-          CustomTextField(
-            label: 'Nombre Completo *',
-            hint: 'Ej: Juan Pérez López',
-            controller: _nameController,
-            prefixIcon: Icons.person_outline,
-            errorText: state.fieldErrors.getError('full_name'),
-            onChanged: notifier.setFullName,
-          ),
-          const SizedBox(height: 16),
-
-          // ✅ EMAIL with error (shows "Este correo ya está registrado")
-          CustomTextField(
-            label: 'Correo Electrónico *',
-            hint: 'ejemplo@email.com',
-            controller: _emailController,
-            prefixIcon: Icons.email_outlined,
-            keyboardType: TextInputType.emailAddress,
-            errorText: state.fieldErrors.getError('email'),
-            onChanged: notifier.setEmail,
-          ),
-          const SizedBox(height: 16),
-
-          // ✅ PHONE with error
-          CustomTextField(
-            label: 'Teléfono *',
-            hint: '70000000',
-            controller: _phoneController,
-            prefixIcon: Icons.phone_outlined,
-            keyboardType: TextInputType.phone,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            errorText: state.fieldErrors.getError('phone'),
-            onChanged: notifier.setPhone,
-          ),
-          const SizedBox(height: 16),
-
-          // ✅ PASSWORD with error
-          CustomTextField(
-            label: 'Contraseña *',
-            hint: 'Mínimo 8 caracteres',
-            controller: _passwordController,
-            prefixIcon: Icons.lock_outline,
-            obscureText: true,
-            errorText: state.fieldErrors.getError('password'),
-            onChanged: notifier.setPassword,
-          ),
-          const SizedBox(height: 8),
-          // Password hint
-          Row(
+          // Full Name Field
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                state.password.length >= 8
-                    ? Icons.check_circle
-                    : Icons.info_outline,
-                size: 14,
-                color: state.password.length >= 8
-                    ? AppColors.success
-                    : AppColors.surface,
+              CustomTextField(
+                label: 'Nombre Completo *',
+                hint: 'Ej: Juan Pérez López',
+                controller: _nameController,
+                prefixIcon: Icons.person_outline,
+                errorText: state.fieldErrors.getError('full_name'),
+                onChanged: (value) {
+                  notifier.setFullName(value);
+                  _validateName(value);
+                },
               ),
-              const SizedBox(width: 6),
-              Text(
-                'Mínimo 8 caracteres',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: state.password.length >= 8
-                      ? AppColors.success
-                      : AppColors.surface,
+              if (_nameController.text.isNotEmpty && !_isNameValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    'El nombre debe tener al menos 3 caracteres',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  ),
                 ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Email Field
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Correo Electrónico *',
+                hint: 'ejemplo@email.com',
+                controller: _emailController,
+                prefixIcon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+                errorText: state.fieldErrors.getError('email'),
+                onChanged: (value) {
+                  notifier.setEmail(value);
+                  _validateEmail(value);
+                },
               ),
+              if (_emailController.text.isNotEmpty && !_isEmailValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    'Ingrese un correo electrónico válido (ejemplo@dominio.com)',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Phone Field with real-time validation
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Teléfono *',
+                hint: '70000000 (8-20 dígitos)',
+                controller: _phoneController,
+                prefixIcon: Icons.phone_outlined,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                errorText: _phoneError ?? state.fieldErrors.getError('phone'),
+                onChanged: (value) {
+                  notifier.setPhone(value);
+                  _validatePhone(value);
+                },
+              ),
+              if (_phoneController.text.isNotEmpty && _isPhoneValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Row(
+                    children: [
+                      Icon(Icons.check_circle,
+                          size: 14, color: AppColors.success),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Número válido',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Password Field with real-time validation
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Contraseña *',
+                hint: 'Mínimo 8 caracteres',
+                controller: _passwordController,
+                prefixIcon: Icons.lock_outline,
+                obscureText: true,
+                errorText:
+                    _passwordError ?? state.fieldErrors.getError('password'),
+                onChanged: (value) {
+                  notifier.setPassword(value);
+                  _validatePassword(value);
+                },
+              ),
+              const SizedBox(height: 8),
+              // Password strength indicator
+              Row(
+                children: [
+                  Icon(
+                    _passwordController.text.length >= 8
+                        ? Icons.check_circle
+                        : Icons.info_outline,
+                    size: 14,
+                    color: _passwordController.text.length >= 8
+                        ? AppColors.success
+                        : AppColors.surface,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Mínimo 8 caracteres',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: _passwordController.text.length >= 8
+                          ? AppColors.success
+                          : AppColors.surface,
+                    ),
+                  ),
+                ],
+              ),
+              if (_passwordController.text.isNotEmpty &&
+                  _passwordController.text.length < 8)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    '⚠️ La contraseña es muy corta. Debe tener al menos 8 caracteres.',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 32),
 
           CustomButton(
             text: state.isLoading ? 'Procesando...' : 'Continuar',
-            onPressed: state.isLoading
+            onPressed: (state.isLoading || !canContinue)
                 ? null
                 : () async {
                     final success = await notifier.submitPersonalInfo();
@@ -321,29 +478,98 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   },
             isLoading: state.isLoading,
           ),
+
+          if (!canContinue && _hasAnyInput())
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        color: AppColors.danger, size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Complete todos los campos correctamente para continuar',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
+  bool _hasAnyInput() {
+    return _nameController.text.isNotEmpty ||
+        _emailController.text.isNotEmpty ||
+        _phoneController.text.isNotEmpty ||
+        _passwordController.text.isNotEmpty;
+  }
+
   // ═══════════════════════════════════════════════════════════════
-  // STEP 2: VEHICLE INFO — ALL FIELDS WITH ERROR DISPLAY
+  // STEP 2: VEHICLE INFO — ENHANCED VALIDATION
   // ═══════════════════════════════════════════════════════════════
   Widget _buildVehicleInfoPage(
       RegistrationState state, RegistrationNotifier notifier) {
     final vehicleTypes = [
-      'Moto',
-      'Auto',
-      'Minivan',
-      'Camión',
+      'moto',
+      'automovil',
+      'minivan',
+      'camioneta',
+      'torito',
+      'bicicleta',
     ];
 
-    final vehicleDescriptions = {
-      'Moto': '🛵 Rápida y económica — paquetes pequeños',
-      'Auto': '🚗 Paquetes medianos — sedan, hatchback',
-      'Minivan': '🚐 Varios paquetes o carga mediana',
-      'Camión': '🚛 Mudanzas o cargas grandes',
+    final vehicleDisplayNames = {
+      'moto': '🛵 Moto',
+      'automovil': '🚗 Automóvil',
+      'minivan': '🚐 Minivan',
+      'camioneta': '🚛 Camioneta',
+      'torito': '🛺 Torito (Moto con sidecar)',
+      'bicicleta': '🚲 Bicicleta',
     };
+
+    final vehicleDescriptions = {
+      'moto': 'Rápida y económica — paquetes pequeños, mensajería',
+      'automovil': 'Paquetes medianos — sedan, hatchback, viajes urbanos',
+      'minivan': 'Varios paquetes o carga mediana — ideal para grupos',
+      'camioneta': 'Mudanzas o cargas grandes — hasta 1500kg',
+      'torito': 'Tres ruedas — ideal para zonas cerradas, carga hasta 80kg',
+      'bicicleta': 'Ecológica — entregas de corta distancia, documentos',
+    };
+
+    final vehicleCapacity = {
+      'moto': '50 kg / 0.20 m³',
+      'automovil': '300 kg / 2.00 m³',
+      'minivan': '600 kg / 4.00 m³',
+      'camioneta': '1500 kg / 10.00 m³',
+      'torito': '80 kg / 0.50 m³',
+      'bicicleta': '20 kg / 0.10 m³',
+    };
+
+    final isPlateValid = _plateController.text.trim().isNotEmpty;
+    final isModelValid = _modelController.text.trim().isNotEmpty;
+    final isYearValid = _validateYear(_yearController.text);
+    final isColorValid = _colorController.text.trim().isNotEmpty;
+    final isVehicleTypeValid = state.vehicleType.isNotEmpty;
+
+    final canContinue = isVehicleTypeValid &&
+        isPlateValid &&
+        isModelValid &&
+        isYearValid &&
+        isColorValid;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -364,61 +590,125 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 24),
 
-          // ✅ VEHICLE TYPE with error
           _buildFieldLabel('Tipo de Vehículo *'),
           const SizedBox(height: 8),
           _buildVehicleTypeDropdown(
-              state, notifier, vehicleTypes, vehicleDescriptions),
-          const SizedBox(height: 16),
-
-          // ✅ LICENSE PLATE with error
-          CustomTextField(
-            label: 'Placa del Vehículo *',
-            hint: 'ABC-1234',
-            controller: _plateController,
-            prefixIcon: Icons.confirmation_number_outlined,
-            textCapitalization: TextCapitalization.characters,
-            errorText: state.fieldErrors.getError('license_plate'),
-            onChanged: notifier.setLicensePlate,
+            state,
+            notifier,
+            vehicleTypes,
+            vehicleDisplayNames,
+            vehicleDescriptions,
+            vehicleCapacity,
           ),
           const SizedBox(height: 16),
 
-          // ✅ VEHICLE MODEL with error
-          CustomTextField(
-            label: 'Modelo del Vehículo *',
-            hint: 'Ej: Toyota Hilux 2020',
-            controller: _modelController,
-            prefixIcon: Icons.directions_car_outlined,
-            errorText: state.fieldErrors.getError('vehicle_model'),
-            onChanged: notifier.setVehicleModel,
-          ),
-          const SizedBox(height: 16),
-
-          // ✅ VEHICLE YEAR with error
-          CustomTextField(
-            label: 'Año del Vehículo *',
-            hint: '2020',
-            controller: _yearController,
-            prefixIcon: Icons.calendar_today_outlined,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(4),
+          // License Plate
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Placa del Vehículo *',
+                hint: 'ABC-1234',
+                controller: _plateController,
+                prefixIcon: Icons.confirmation_number_outlined,
+                textCapitalization: TextCapitalization.characters,
+                errorText: state.fieldErrors.getError('license_plate'),
+                onChanged: notifier.setLicensePlate,
+              ),
+              if (_plateController.text.isNotEmpty && !isPlateValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    'La placa es requerida',
+                    style: GoogleFonts.inter(
+                        fontSize: 12, color: AppColors.danger),
+                  ),
+                ),
             ],
-            errorText: state.fieldErrors.getError('vehicle_year'),
-            onChanged: notifier.setVehicleYear,
           ),
           const SizedBox(height: 16),
 
-          // ✅ VEHICLE COLOR with error
-          CustomTextField(
-            label: 'Color del Vehículo *',
-            hint: 'Ej: Rojo, Azul, Gris, Blanco',
-            controller: _colorController,
-            prefixIcon: Icons.color_lens_outlined,
-            textCapitalization: TextCapitalization.words,
-            errorText: state.fieldErrors.getError('vehicle_color'),
-            onChanged: notifier.setVehicleColor,
+          // Vehicle Model
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Modelo del Vehículo *',
+                hint: 'Ej: Toyota Hilux',
+                controller: _modelController,
+                prefixIcon: Icons.directions_car_outlined,
+                errorText: state.fieldErrors.getError('vehicle_model'),
+                onChanged: notifier.setVehicleModel,
+              ),
+              if (_modelController.text.isNotEmpty && !isModelValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    'El modelo es requerido',
+                    style: GoogleFonts.inter(
+                        fontSize: 12, color: AppColors.danger),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Vehicle Year with validation
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Año del Vehículo *',
+                hint: '1990 - ${DateTime.now().year + 1}',
+                controller: _yearController,
+                prefixIcon: Icons.calendar_today_outlined,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                errorText: state.fieldErrors.getError('vehicle_year'),
+                onChanged: (value) {
+                  notifier.setVehicleYear(value);
+                  setState(() {});
+                },
+              ),
+              if (_yearController.text.isNotEmpty && !isYearValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    _getYearErrorMessage(_yearController.text),
+                    style: GoogleFonts.inter(
+                        fontSize: 12, color: AppColors.danger),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Vehicle Color
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CustomTextField(
+                label: 'Color del Vehículo *',
+                hint: 'Ej: Rojo, Azul, Gris, Blanco',
+                controller: _colorController,
+                prefixIcon: Icons.color_lens_outlined,
+                textCapitalization: TextCapitalization.words,
+                errorText: state.fieldErrors.getError('vehicle_color'),
+                onChanged: notifier.setVehicleColor,
+              ),
+              if (_colorController.text.isNotEmpty && !isColorValid)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  child: Text(
+                    'El color es requerido',
+                    style: GoogleFonts.inter(
+                        fontSize: 12, color: AppColors.danger),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 32),
 
@@ -440,7 +730,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               Expanded(
                 child: CustomButton(
                   text: state.isLoading ? 'Procesando...' : 'Continuar',
-                  onPressed: state.isLoading
+                  onPressed: (state.isLoading || !canContinue)
                       ? null
                       : () async {
                           final success = await notifier.submitVehicleInfo();
@@ -456,13 +746,66 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               ),
             ],
           ),
+
+          if (!canContinue && _hasVehicleInput())
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        color: AppColors.danger, size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Complete todos los campos del vehículo correctamente',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
+  bool _hasVehicleInput() {
+    return _plateController.text.isNotEmpty ||
+        _modelController.text.isNotEmpty ||
+        _yearController.text.isNotEmpty ||
+        _colorController.text.isNotEmpty;
+  }
+
+  bool _validateYear(String yearStr) {
+    if (yearStr.isEmpty) return false;
+    final year = int.tryParse(yearStr);
+    if (year == null) return false;
+    final currentYear = DateTime.now().year;
+    return year >= 1990 && year <= currentYear + 1;
+  }
+
+  String _getYearErrorMessage(String yearStr) {
+    final year = int.tryParse(yearStr);
+    if (year == null) return 'Ingrese un año válido (solo números)';
+    if (year < 1990) return 'El año debe ser 1990 o posterior';
+    if (year > DateTime.now().year + 1) {
+      return 'El año no puede ser mayor a ${DateTime.now().year + 1}';
+    }
+    return 'Año no válido';
+  }
+
   // ═══════════════════════════════════════════════════════════════
-  // STEP 3: DOCUMENTS — ALL 7 DOCUMENTS WITH ERROR DISPLAY
+  // STEP 3: DOCUMENTS — ENHANCED FILE VALIDATION
   // ═══════════════════════════════════════════════════════════════
   Widget _buildDocumentsPage(
       RegistrationState state, RegistrationNotifier notifier) {
@@ -482,6 +825,30 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           Text(
             'Suba fotos claras de sus documentos desde la cámara o galería',
             style: GoogleFonts.inter(color: AppColors.surface),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.amber.shade200),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.amber.shade800),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Requisitos: Formatos JPG, PNG o PDF. Tamaño máximo: 10MB por archivo',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: Colors.amber.shade800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 24),
 
@@ -598,6 +965,32 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 32),
 
+          // Document completion status
+          if (!state.areDocumentsComplete && state.hasAnyDocument)
+            Container(
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: AppColors.danger),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Debe cargar los 7 documentos requeridos para enviar la solicitud',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           Row(
             children: [
               Expanded(
@@ -634,7 +1027,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   // HELPER WIDGETS
   // ═══════════════════════════════════════════════════════════════
 
-  /// Field label with required indicator
   Widget _buildFieldLabel(String label) {
     return Text(
       label,
@@ -650,7 +1042,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     RegistrationState state,
     RegistrationNotifier notifier,
     List<String> types,
+    Map<String, String> displayNames,
     Map<String, String> descriptions,
+    Map<String, String> capacity,
   ) {
     final hasError = state.fieldErrors.getError('vehicle_type') != null;
 
@@ -679,7 +1073,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 ),
               ),
               isExpanded: true,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               borderRadius: BorderRadius.circular(12),
               items: types.map((type) {
                 return DropdownMenuItem(
@@ -689,15 +1083,25 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        type,
+                        displayNames[type] ?? type,
                         style: GoogleFonts.inter(
-                            fontWeight: FontWeight.w600, fontSize: 15),
+                            fontWeight: FontWeight.w600, fontSize: 16),
                       ),
+                      const SizedBox(height: 4),
                       Text(
                         descriptions[type] ?? '',
                         style: GoogleFonts.inter(
                           fontSize: 12,
                           color: AppColors.surface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Capacidad: ${capacity[type] ?? "—"}',
+                        style: GoogleFonts.inter(
+                          fontSize: 11,
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
@@ -708,7 +1112,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ),
           ),
         ),
-        // Error text below dropdown
         if (hasError) ...[
           const SizedBox(height: 6),
           Padding(
@@ -730,6 +1133,29 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ),
           ),
         ],
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.info_outline, color: AppColors.primary, size: 16),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'El tipo de vehículo determina qué servicios puede ofrecer y las tarifas aplicables.',
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -746,6 +1172,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   }) {
     final hasFile = file != null && file.path.isNotEmpty;
     final hasError = fieldError != null;
+    final fileSize = hasFile ? file.lengthSync() : 0;
+    final isFileTooLarge = fileSize > 10 * 1024 * 1024; // 10MB
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -814,7 +1242,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       hasError
                           ? fieldError!
                           : hasFile
-                              ? 'Documento cargado'
+                              ? 'Documento cargado correctamente'
                               : subtitle,
                       style: GoogleFonts.inter(
                         color: hasError
@@ -898,7 +1326,33 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 ),
             ],
           ),
-          if (hasFile) ...[
+          if (hasFile && isFileTooLarge) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded,
+                      color: AppColors.danger, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'El archivo excede 10MB. Por favor, comprima o seleccione un archivo más pequeño.',
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (hasFile && !isFileTooLarge) ...[
             const SizedBox(height: 16),
             GestureDetector(
               onTap: onPreview,
@@ -933,6 +1387,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     );
                   },
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _formatFileSize(fileSize),
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                color: AppColors.surface,
               ),
             ),
           ],
@@ -1060,7 +1522,27 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       Function(File?) onPicked, FileSource source) async {
     final picked = await FilePickerHelper.pickFile(source: source);
     if (picked != null) {
-      onPicked(File(picked.path));
+      final file = File(picked.path);
+      final size = file.lengthSync();
+
+      // Check file size (10MB max)
+      if (size > 10 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'El archivo excede 10MB. Por favor, seleccione un archivo más pequeño.',
+                style: GoogleFonts.inter(),
+              ),
+              backgroundColor: AppColors.danger,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+
+      onPicked(file);
     }
   }
 }

@@ -5,6 +5,8 @@ class Job {
   final String id;
   final String driverId;
   final VehicleType vehicleType;
+  final ServiceType serviceType;
+  final bool requiresPod;
   final String pickupAddress;
   final String deliveryAddress;
   final double pickupLat;
@@ -28,11 +30,16 @@ class Job {
   final String? signature;
   final String? receiverName;
   final String? cancellationReason;
+  final double? baseFare;
+  final double? perKmRate;
+  final double? minimumFare;
 
   Job({
     required this.id,
     required this.driverId,
     required this.vehicleType,
+    this.serviceType = ServiceType.delivery,
+    this.requiresPod = true,
     required this.pickupAddress,
     required this.deliveryAddress,
     required this.pickupLat,
@@ -56,7 +63,14 @@ class Job {
     this.signature,
     this.receiverName,
     this.cancellationReason,
+    this.baseFare,
+    this.perKmRate,
+    this.minimumFare,
   });
+
+  bool get isPodRequired => serviceType.requiresPod;
+
+  bool get isTaxiService => !requiresPod;
 
   String get formattedDistance {
     if (distance == null) return '-- km';
@@ -65,6 +79,10 @@ class Job {
     } else {
       return '${distance!.toStringAsFixed(1)} km';
     }
+  }
+
+  String get serviceTypeDisplayName {
+    return serviceType.name.toUpperCase();
   }
 
   String get formattedFare {
@@ -107,10 +125,22 @@ class Job {
     }
   }
 
+  String get completionButtonText {
+    return isTaxiService ? 'Finalizar Viaje' : 'Completar Entrega';
+  }
+
+  String get completionConfirmationMessage {
+    return isTaxiService
+        ? '¿Finalizar el viaje? El pasajero llegó a su destino.'
+        : '¿Completar la entrega? Se requiere foto, firma y nombre del receptor.';
+  }
+
   Job copyWith({
     String? id,
     String? driverId,
     VehicleType? vehicleType,
+    ServiceType? serviceType,
+    bool? requiresPod,
     String? pickupAddress,
     String? deliveryAddress,
     double? pickupLat,
@@ -134,11 +164,16 @@ class Job {
     String? signature,
     String? receiverName,
     String? cancellationReason,
+    double? baseFare,
+    double? perKmRate,
+    double? minimumFare,
   }) {
     return Job(
       id: id ?? this.id,
       driverId: driverId ?? this.driverId,
       vehicleType: vehicleType ?? this.vehicleType,
+      serviceType: serviceType ?? this.serviceType,
+      requiresPod: requiresPod ?? this.requiresPod,
       pickupAddress: pickupAddress ?? this.pickupAddress,
       deliveryAddress: deliveryAddress ?? this.deliveryAddress,
       pickupLat: pickupLat ?? this.pickupLat,
@@ -162,6 +197,9 @@ class Job {
       signature: signature ?? this.signature,
       receiverName: receiverName ?? this.receiverName,
       cancellationReason: cancellationReason ?? this.cancellationReason,
+      baseFare: baseFare ?? this.baseFare,
+      perKmRate: perKmRate ?? this.perKmRate,
+      minimumFare: minimumFare ?? this.minimumFare,
     );
   }
 }
@@ -169,6 +207,8 @@ class Job {
 class JobOffer {
   final String id;
   final VehicleType vehicleType;
+  final ServiceType serviceType;
+  final bool requiresPod;
   final String pickupAddress;
   final String deliveryAddress;
   final double pickupLat;
@@ -184,11 +224,16 @@ class JobOffer {
   final DateTime createdAt;
   final double? estimatedFare;
   final double? distance;
-  final String? customerNote; // ADDED for customer instructions
+  final String? customerNote;
+  final double? baseFare;
+  final double? perKmRate;
+  final double? minimumFare;
 
   JobOffer({
     required this.id,
     required this.vehicleType,
+    this.serviceType = ServiceType.delivery,
+    this.requiresPod = true,
     required this.pickupAddress,
     required this.deliveryAddress,
     required this.pickupLat,
@@ -205,7 +250,12 @@ class JobOffer {
     this.estimatedFare,
     this.distance,
     this.customerNote,
+    this.baseFare,
+    this.perKmRate,
+    this.minimumFare,
   });
+
+  bool get isPodRequired => serviceType.requiresPod;
 
   String get formattedEstimatedFare {
     if (estimatedFare == null) return '--';
@@ -225,6 +275,8 @@ class JobOffer {
       id: id,
       driverId: driverId,
       vehicleType: vehicleType,
+      serviceType: serviceType,
+      requiresPod: requiresPod,
       pickupAddress: pickupAddress,
       deliveryAddress: deliveryAddress,
       pickupLat: pickupLat,
@@ -239,6 +291,9 @@ class JobOffer {
       status: JobStatus.onWayToPickup,
       fareTotal: estimatedFare,
       distance: distance,
+      baseFare: baseFare,
+      perKmRate: perKmRate,
+      minimumFare: minimumFare,
     );
   }
 }

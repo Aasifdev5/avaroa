@@ -1,8 +1,5 @@
-// lib/providers/registration_provider.dart
-import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:mime/mime.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/api_service.dart';
 import '../core/constants/api_constants.dart';
@@ -115,19 +112,10 @@ class RegistrationState {
       vehicleYear.length == 4 &&
       vehicleColor.isNotEmpty;
 
+  /// Map frontend vehicle type to backend value (all 6 types)
   String get backendVehicleType {
-    switch (vehicleType) {
-      case 'Moto':
-        return 'moto';
-      case 'Auto':
-        return 'automovil';
-      case 'Minivan':
-        return 'minivan';
-      case 'Camión':
-        return 'camioneta';
-      default:
-        return 'automovil';
-    }
+    // Store the exact value as selected from dropdown (moto, automovil, etc.)
+    return vehicleType;
   }
 
   bool get areDocumentsComplete =>
@@ -145,6 +133,16 @@ class RegistrationState {
       soat!.path.isNotEmpty &&
       insuranceCertificate != null &&
       insuranceCertificate!.path.isNotEmpty;
+
+  /// Check if any document has been uploaded (for showing warning messages)
+  bool get hasAnyDocument =>
+      idCardFront != null ||
+      idCardBack != null ||
+      driversLicenseFront != null ||
+      driversLicenseBack != null ||
+      ruat != null ||
+      soat != null ||
+      insuranceCertificate != null;
 
   RegistrationState copyWith({
     int? currentStep,
@@ -171,12 +169,13 @@ class RegistrationState {
     String? registrationToken,
     int? driverId,
     int? userId,
+    bool clearError = false,
   }) {
     return RegistrationState(
       currentStep: currentStep ?? this.currentStep,
       isLoading: isLoading ?? this.isLoading,
       isSubmitted: isSubmitted ?? this.isSubmitted,
-      error: error,
+      error: clearError ? null : (error ?? this.error),
       fieldErrors: fieldErrors ?? this.fieldErrors,
       fullName: fullName ?? this.fullName,
       email: email ?? this.email,
@@ -353,7 +352,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   // ─── CLIENT-SIDE VALIDATION WITH PER-FIELD ERRORS ───
 
   /// Validate personal info and return field errors map
-  /// ✅ FIXED: Use state.fullName, state.email, etc. instead of direct access
   Map<String, List<String>> _validatePersonalInfoClientSide() {
     final errors = <String, List<String>>{};
 
@@ -390,7 +388,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   }
 
   /// Validate vehicle info and return field errors map
-  /// ✅ FIXED: Use state.vehicleType, state.licensePlate, etc.
   Map<String, List<String>> _validateVehicleInfoClientSide() {
     final errors = <String, List<String>>{};
 
@@ -406,6 +403,8 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
 
     if (state.vehicleModel.trim().isEmpty) {
       errors['vehicle_model'] = ['El modelo es requerido'];
+    } else if (state.vehicleModel.trim().length > 255) {
+      errors['vehicle_model'] = ['El modelo no debe exceder 255 caracteres'];
     }
 
     if (state.vehicleYear.trim().isEmpty) {
@@ -425,13 +424,15 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
 
     if (state.vehicleColor.trim().isEmpty) {
       errors['vehicle_color'] = ['El color del vehículo es requerido'];
+    } else if (state.vehicleColor.trim().length > 50) {
+      errors['vehicle_color'] = ['El color no debe exceder 50 caracteres'];
     }
 
     return errors;
   }
 
   Future<bool> submitPersonalInfo() async {
-    // ✅ CLIENT-SIDE: Show per-field errors immediately
+    // Client-side validation
     final clientErrors = _validatePersonalInfoClientSide();
     if (clientErrors.isNotEmpty) {
       state = state.copyWith(
@@ -463,7 +464,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
         );
 
         if (data['registration_token'] != null) {
-          ApiService.setToken(data['registration_token']);
+          await ApiService.setToken(data['registration_token']);
         }
 
         return true;
@@ -502,7 +503,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   }
 
   Future<bool> submitVehicleInfo() async {
-    // ✅ CLIENT-SIDE: Show per-field errors immediately
+    // Client-side validation
     final clientErrors = _validateVehicleInfoClientSide();
     if (clientErrors.isNotEmpty) {
       state = state.copyWith(
@@ -525,9 +526,9 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       final response = await ApiService.post(ApiConstants.registerVehicle, {
         'driver_id': state.driverId,
         'vehicle_type': state.backendVehicleType,
-        'license_plate': state.licensePlate.trim(),
+        'license_plate': state.licensePlate.trim().toUpperCase(),
         'vehicle_model': state.vehicleModel.trim(),
-        'vehicle_year': state.vehicleYear.trim(),
+        'vehicle_year': int.parse(state.vehicleYear.trim()),
         'vehicle_color': state.vehicleColor.trim(),
       });
 
@@ -573,7 +574,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
 
   Future<bool> submitDocuments() async {
     if (!state.areDocumentsComplete) {
-      // ✅ Build per-document errors
+      // Build per-document errors
       final errors = <String, List<String>>{};
       if (state.idCardFront == null || state.idCardFront!.path.isEmpty) {
         errors['id_card_front'] = ['Foto anverso de carnet requerida'];
@@ -619,7 +620,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
         isLoading: true, error: null, fieldErrors: const FieldErrors({}));
 
     try {
-      final formData = {
+      final formData = FormData.fromMap({
         'driver_id': state.driverId.toString(),
         'id_card_front': await MultipartFile.fromFile(
           state.idCardFront!.path,
@@ -650,18 +651,35 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
           state.insuranceCertificate!.path,
           filename: 'insurance_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ),
-      };
+      });
 
       final response = await ApiService.uploadMultipleFiles(
         ApiConstants.registerDocuments,
-        fields: formData,
+        fields: {
+          'driver_id': state.driverId.toString(),
+          'id_card_front':
+              formData.files.firstWhere((f) => f.key == 'id_card_front').value,
+          'id_card_back':
+              formData.files.firstWhere((f) => f.key == 'id_card_back').value,
+          'drivers_license_front': formData.files
+              .firstWhere((f) => f.key == 'drivers_license_front')
+              .value,
+          'drivers_license_back': formData.files
+              .firstWhere((f) => f.key == 'drivers_license_back')
+              .value,
+          'ruat': formData.files.firstWhere((f) => f.key == 'ruat').value,
+          'soat': formData.files.firstWhere((f) => f.key == 'soat').value,
+          'insurance_certificate': formData.files
+              .firstWhere((f) => f.key == 'insurance_certificate')
+              .value,
+        },
       );
 
       if (response['success'] == true) {
         final data = response['data'];
 
         if (data['auth_token'] != null) {
-          ApiService.setToken(data['auth_token']);
+          await ApiService.setToken(data['auth_token']);
         }
 
         state = state.copyWith(

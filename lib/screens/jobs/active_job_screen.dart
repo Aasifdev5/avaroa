@@ -20,7 +20,8 @@ class ActiveJobScreen extends ConsumerStatefulWidget {
 class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
   bool _isLoading = false;
 
-  final List<Map<String, dynamic>> _steps = [
+  // Delivery / Cargo / Package / Errand steps
+  final List<Map<String, dynamic>> _deliverySteps = [
     {
       'title': 'En camino al recojo',
       'subtitle': 'Navega al punto de recojo',
@@ -59,6 +60,52 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     },
   ];
 
+  // Taxi / Passenger / People steps (NO POD)
+  final List<Map<String, dynamic>> _taxiSteps = [
+    {
+      'title': 'En camino al recojo',
+      'subtitle': 'Navega al punto de recojo',
+      'icon': Icons.navigation,
+      'action': 'Llegué al Recojo',
+      'status': JobStatus.onWayToPickup,
+      'nextStatus': JobStatus.arrivedAtPickup,
+      'color': Colors.blue,
+    },
+    {
+      'title': 'Llegado al recojo',
+      'subtitle': 'Confirma cuando llegues',
+      'icon': Icons.location_on,
+      'action': 'Iniciar Viaje',
+      'status': JobStatus.arrivedAtPickup,
+      'nextStatus': JobStatus.cargoPickedUp,
+      'color': Colors.orange,
+    },
+    {
+      'title': 'Pasajero a bordo',
+      'subtitle': 'Dirígete al destino',
+      'icon': Icons.person,
+      'action': 'En Ruta',
+      'status': JobStatus.cargoPickedUp,
+      'nextStatus': JobStatus.enRouteToDelivery,
+      'color': Colors.purple,
+    },
+    {
+      'title': 'En ruta al destino',
+      'subtitle': 'Navega al destino final',
+      'icon': Icons.local_taxi,
+      'action': 'Finalizar Viaje',
+      'status': JobStatus.enRouteToDelivery,
+      'nextStatus': JobStatus.delivered,
+      'color': Colors.green,
+    },
+  ];
+
+  List<Map<String, dynamic>> _getSteps(Job job) {
+    final notifier = ref.read(jobProvider.notifier);
+    final needsPod = notifier.requiresPod(job);
+    return needsPod ? _deliverySteps : _taxiSteps;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -70,14 +117,15 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
   void _syncStepWithStatus() {
     final job = ref.read(jobProvider).activeJob;
     if (job != null) {
-      final index = _steps.indexWhere((s) => s['status'] == job.status);
+      final steps = _getSteps(job);
+      final index = steps.indexWhere((s) => s['status'] == job.status);
       if (index != -1) {
         debugPrint('📍 Sincronizado paso $index para estado ${job.status}');
       }
     }
   }
 
-  int _getCurrentStepIndex(JobStatus status) {
+  int _getCurrentStepIndex(JobStatus status, List<Map<String, dynamic>> steps) {
     switch (status) {
       case JobStatus.onWayToPickup:
         return 0;
@@ -133,8 +181,10 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       );
     }
 
-    final currentStep = _getCurrentStepIndex(job.status);
-    final isLastStep = currentStep >= _steps.length - 1;
+    final steps = _getSteps(job);
+    final currentStep = _getCurrentStepIndex(job.status, steps);
+    final isLastStep = currentStep >= steps.length - 1;
+    final needsPod = ref.read(jobProvider.notifier).requiresPod(job);
 
     return WillPopScope(
       onWillPop: _onWillPop,
@@ -142,7 +192,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         body: CustomScrollView(
           slivers: [
             SliverAppBar(
-              expandedHeight: 180,
+              expandedHeight: 200,
               floating: false,
               pinned: true,
               backgroundColor: AppColors.brandBlue,
@@ -152,7 +202,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               ),
               flexibleSpace: FlexibleSpaceBar(
                 title: Text(
-                  'Entrega Activa',
+                  needsPod ? 'Entrega Activa' : 'Viaje Activo',
                   style: GoogleFonts.inter(
                       fontWeight: FontWeight.bold, fontSize: 18),
                 ),
@@ -169,8 +219,11 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const SizedBox(height: 40),
-                        const Icon(Icons.local_shipping,
-                            size: 48, color: AppColors.white),
+                        Icon(
+                          needsPod ? Icons.local_shipping : Icons.local_taxi,
+                          size: 48,
+                          color: AppColors.white,
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           '#${job.id}',
@@ -180,6 +233,8 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
+                        const SizedBox(height: 4),
+                        _buildServiceTypeChip(job),
                       ],
                     ),
                   ),
@@ -192,12 +247,12 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildProgressSteps(job, currentStep),
+                    _buildProgressSteps(job, currentStep, steps),
                     const SizedBox(height: 24),
                     _buildCustomerCard(job),
                     const SizedBox(height: 24),
                     _buildLocationCard(
-                      'Punto de Recojo',
+                      needsPod ? 'Punto de Recojo' : 'Punto de Recojo',
                       job.pickupAddress,
                       Icons.location_on,
                       AppColors.brandBlue,
@@ -206,7 +261,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                     ),
                     const SizedBox(height: 16),
                     _buildLocationCard(
-                      'Punto de Entrega',
+                      needsPod ? 'Punto de Entrega' : 'Destino',
                       job.deliveryAddress,
                       Icons.flag,
                       AppColors.success,
@@ -214,7 +269,10 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                       job.deliveryLng,
                     ),
                     const SizedBox(height: 24),
-                    _buildCargoDetails(job),
+                    if (needsPod)
+                      _buildCargoDetails(job)
+                    else
+                      _buildTripDetails(job),
                     const SizedBox(height: 100),
                   ],
                 ),
@@ -222,7 +280,29 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
             ),
           ],
         ),
-        bottomSheet: _buildBottomActionSheet(job, currentStep, isLastStep),
+        bottomSheet: _buildBottomActionSheet(
+            job, currentStep, isLastStep, needsPod, steps),
+      ),
+    );
+  }
+
+  Widget _buildServiceTypeChip(Job job) {
+    final serviceType = job.serviceType ?? 'Desconocido';
+    final isTaxi = !ref.read(jobProvider.notifier).requiresPod(job);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.white.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        '${job.vehicleType.displayName} • ${job.serviceTypeDisplayName}',
+        style: GoogleFonts.inter(
+          color: AppColors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -236,10 +316,10 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('¿Abandonar Entrega?',
+        title: Text('¿Abandonar?',
             style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
         content: Text(
-          'Tienes una entrega en progreso. Puedes volver a la pantalla de entregas.',
+          'Tienes un viaje en progreso. Puedes volver a la pantalla de trabajos.',
           style: GoogleFonts.inter(),
         ),
         actions: [
@@ -260,7 +340,8 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  Widget _buildProgressSteps(Job job, int currentStep) {
+  Widget _buildProgressSteps(
+      Job job, int currentStep, List<Map<String, dynamic>> steps) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -278,7 +359,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         children: [
           Row(
             children: List.generate(
-              _steps.length,
+              steps.length,
               (index) => Expanded(
                 child: Container(
                   height: 4,
@@ -299,18 +380,18 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: (currentStep < _steps.length
-                          ? _steps[currentStep]['color']
+                  color: (currentStep < steps.length
+                          ? steps[currentStep]['color']
                           : AppColors.brandBlue)
                       .withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  currentStep < _steps.length
-                      ? _steps[currentStep]['icon']
+                  currentStep < steps.length
+                      ? steps[currentStep]['icon']
                       : Icons.check_circle,
-                  color: currentStep < _steps.length
-                      ? _steps[currentStep]['color']
+                  color: currentStep < steps.length
+                      ? steps[currentStep]['color']
                       : AppColors.success,
                   size: 32,
                 ),
@@ -326,18 +407,20 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
                           color: AppColors.surface, fontSize: 12),
                     ),
                     Text(
-                      currentStep < _steps.length
-                          ? _steps[currentStep]['title']
-                          : 'Entrega Completada',
+                      currentStep < steps.length
+                          ? steps[currentStep]['title']
+                          : (ref.read(jobProvider.notifier).requiresPod(job)
+                              ? 'Entrega Completada'
+                              : 'Viaje Completado'),
                       style: GoogleFonts.inter(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                           color: AppColors.dark),
                     ),
                     Text(
-                      currentStep < _steps.length
-                          ? _steps[currentStep]['subtitle']
-                          : 'Listo para la siguiente entrega',
+                      currentStep < steps.length
+                          ? steps[currentStep]['subtitle']
+                          : 'Listo para el siguiente',
                       style: GoogleFonts.inter(
                           color: AppColors.surface, fontSize: 14),
                     ),
@@ -543,6 +626,64 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
+  Widget _buildTripDetails(Job job) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 2))
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Detalles del Viaje',
+              style:
+                  GoogleFonts.inter(fontWeight: FontWeight.w600, fontSize: 16)),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildDetailItem(
+                  Icons.local_taxi, job.vehicleType.displayName, 'Vehículo'),
+              _buildDetailItem(
+                  Icons.person, job.serviceType.name, 'Servicio'), // FIXED HERE
+              _buildDetailItem(
+                  Icons.attach_money,
+                  '${job.fareTotal?.toStringAsFixed(2) ?? '--'} ${AppConfig.currency}',
+                  'Tarifa'),
+            ],
+          ),
+          if (job.distance != null && job.distance! > 0) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: AppColors.light,
+                  borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                children: [
+                  Icon(Icons.route, color: AppColors.brandBlue, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: Text(
+                          'Distancia: ${job.distance?.toStringAsFixed(1)} km',
+                          style: GoogleFonts.inter(
+                              color: AppColors.dark, fontSize: 14))),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildDetailItem(IconData icon, String value, String label) {
     return Column(
       children: [
@@ -557,7 +698,13 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  Widget _buildBottomActionSheet(Job job, int currentStep, bool isLastStep) {
+  Widget _buildBottomActionSheet(
+    Job job,
+    int currentStep,
+    bool isLastStep,
+    bool needsPod,
+    List<Map<String, dynamic>> steps,
+  ) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -574,18 +721,28 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CustomButton(
-              text: isLastStep
-                  ? 'Completar Entrega'
-                  : _steps[currentStep]['action'],
-              onPressed: _isLoading ? null : () => _handleNextStep(currentStep),
-              color: isLastStep ? AppColors.success : AppColors.brandBlue,
-              isLoading: _isLoading,
-            ),
+            if (isLastStep && !needsPod)
+              CustomButton(
+                text: 'Finalizar Viaje',
+                onPressed: _isLoading ? null : () => _handleSimpleCompletion(),
+                color: AppColors.success,
+                isLoading: _isLoading,
+              )
+            else
+              CustomButton(
+                text: isLastStep
+                    ? (needsPod ? 'Completar Entrega' : 'Finalizar Viaje')
+                    : steps[currentStep]['action'],
+                onPressed: _isLoading
+                    ? null
+                    : () => _handleNextStep(currentStep, steps),
+                color: isLastStep ? AppColors.success : AppColors.brandBlue,
+                isLoading: _isLoading,
+              ),
             const SizedBox(height: 12),
             if (currentStep < 2)
               CustomButton(
-                text: 'Cancelar Entrega',
+                text: needsPod ? 'Cancelar Entrega' : 'Cancelar Viaje',
                 onPressed: _showCancelDialog,
                 isOutlined: true,
                 color: AppColors.danger,
@@ -596,9 +753,10 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
     );
   }
 
-  Future<void> _handleNextStep(int currentStep) async {
-    if (currentStep < _steps.length - 1) {
-      final nextStatus = _steps[currentStep]['nextStatus'] as JobStatus;
+  Future<void> _handleNextStep(
+      int currentStep, List<Map<String, dynamic>> steps) async {
+    if (currentStep < steps.length - 1) {
+      final nextStatus = steps[currentStep]['nextStatus'] as JobStatus;
       setState(() => _isLoading = true);
       try {
         await ref.read(jobProvider.notifier).updateJobStatus(nextStatus);
@@ -611,8 +769,79 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
         setState(() => _isLoading = false);
       }
     } else {
-      _showCompletionDialog();
+      final job = ref.read(jobProvider).activeJob;
+      if (job == null) return;
+      final needsPod = ref.read(jobProvider.notifier).requiresPod(job);
+      if (needsPod) {
+        _showCompletionDialog();
+      } else {
+        _handleSimpleCompletion();
+      }
     }
+  }
+
+  Future<void> _handleSimpleCompletion() async {
+    setState(() => _isLoading = true);
+    try {
+      final job = ref.read(jobProvider).activeJob;
+      if (job == null) return;
+
+      await ref.read(jobProvider.notifier).completeTripSimple(
+            tripId: int.parse(job.id),
+          );
+
+      if (mounted) {
+        _showSimpleCompletionSuccess();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al finalizar: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showSimpleCompletionSuccess() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle, color: AppColors.success, size: 64),
+            const SizedBox(height: 16),
+            Text(
+              '¡Viaje Completado!',
+              style:
+                  GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'El viaje ha finalizado exitosamente.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(color: AppColors.surface),
+            ),
+          ],
+        ),
+        actions: [
+          CustomButton(
+            text: 'Continuar',
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pushNamedAndRemoveUntil(
+                  context, '/jobs', (route) => false);
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   void _showCompletionDialog() {
@@ -634,11 +863,11 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          '¿Cancelar Entrega?',
+          '¿Cancelar?',
           style: GoogleFonts.inter(fontWeight: FontWeight.bold),
         ),
         content: Text(
-          '¿Estás seguro de cancelar esta entrega? Esto puede afectar tu tasa de completado.',
+          '¿Estás seguro de cancelar? Esto puede afectar tu tasa de completado.',
           style: GoogleFonts.inter(),
         ),
         actions: [
@@ -668,7 +897,7 @@ class _ActiveJobScreenState extends ConsumerState<ActiveJobScreen> {
 
                 messenger.showSnackBar(
                   const SnackBar(
-                    content: Text('Entrega cancelada correctamente'),
+                    content: Text('Cancelado correctamente'),
                     backgroundColor: AppColors.success,
                   ),
                 );

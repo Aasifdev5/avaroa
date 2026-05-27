@@ -73,6 +73,42 @@ class JobNotifier extends StateNotifier<JobState> {
   bool get isWebSocketInitialized => _isWebSocketInitialized;
   bool get isWebSocketConnected => _reverb.isConnected;
 
+  // ==================== WORKING HOURS (Bolivia UTC-4) ====================
+  bool get isWithinBotWorkingHours {
+    final nowUtc = DateTime.now().toUtc();
+    final boliviaTime = nowUtc.subtract(const Duration(hours: 4));
+    final hour = boliviaTime.hour;
+    return hour >= 8 && hour < 23;
+  }
+
+  String get workingHoursMessage {
+    return 'Nuestro horario de atención es de 8:00 AM a 11:00 PM (hora Bolivia, UTC-4). '
+        'Por favor, intenta de nuevo durante nuestro horario de trabajo.';
+  }
+
+  // ==================== POD / MIXED FLOW LOGIC ====================
+  bool requiresPod(Job? job) {
+    if (job == null) return true;
+    return job.serviceType.requiresPod;
+  }
+
+  bool offerRequiresPod(JobOffer? offer) {
+    if (offer == null) return true;
+    return offer.serviceType.requiresPod;
+  }
+
+  // ==================== FARE CALCULATION ====================
+  double calculateFare({
+    required double baseFare,
+    required double distanceKm,
+    required double perKmRate,
+    required double minimumFare,
+  }) {
+    if (distanceKm <= 0) return minimumFare > 0 ? minimumFare : baseFare;
+    final calculated = baseFare + (distanceKm * perKmRate);
+    return calculated < minimumFare ? minimumFare : calculated;
+  }
+
   int get unreadCount => state.notifications.where((n) => !n.isRead).length;
 
   void markNotificationAsRead(String notificationId) {
@@ -665,6 +701,8 @@ class JobNotifier extends StateNotifier<JobState> {
     return JobOffer(
       id: job['id']?.toString() ?? '',
       vehicleType: _parseVehicleType(job['vehicle_required']),
+      serviceType: _parseServiceType(
+          job['service_type'] ?? job['serviceType'] ?? job['type'] ?? ''),
       pickupAddress: pickup['address'] ?? '',
       deliveryAddress: delivery['address'] ?? '',
       pickupLat: _toDouble(pickup['lat']),
@@ -681,6 +719,9 @@ class JobNotifier extends StateNotifier<JobState> {
       estimatedFare: _toDouble(pricing['estimated_fare']),
       distance: null,
       customerNote: job['customer_note'] ?? customer['note'],
+      baseFare: _toDouble(pricing['base_fare']),
+      perKmRate: _toDouble(pricing['per_km_rate']),
+      minimumFare: _toDouble(pricing['minimum_fare']),
     );
   }
 
@@ -865,6 +906,7 @@ class JobNotifier extends StateNotifier<JobState> {
     }
   }
 
+  /// Complete delivery WITH POD (photos, signature, receiver) — used for cargo/delivery/errand/package flows
   Future<void> completeJob({
     required int tripId,
     required List<String> photos,
@@ -934,6 +976,71 @@ class JobNotifier extends StateNotifier<JobState> {
       await fetchAvailableJobs();
 
       debugPrint('✅ Entrega completada: $tripId');
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: e.toString());
+      rethrow;
+    }
+  }
+
+  /// Complete trip WITHOUT POD — used for taxi/passenger/people flows
+  Future<void> completeTripSimple({
+    required int tripId,
+    double? lat,
+    double? lng,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+
+    try {
+      await ApiService.initialize();
+
+      // FIXED: Use the correct endpoint for simple completion
+      final response = await ApiService.post(
+        ApiConstants.deliveryCompleteSimple(
+            tripId.toString()), // CHANGED THIS LINE
+        {
+          'lat': lat,
+          'lng': lng,
+        },
+      );
+
+      if (response['success'] != true) {
+        throw Exception(response['message'] ?? 'Error al finalizar viaje');
+      }
+
+      final now = DateTime.now();
+      final pickedUpAt = state.activeJob?.pickedUpAt ??
+          now.subtract(const Duration(minutes: 20));
+      final durationMinutes = now.difference(pickedUpAt).inMinutes;
+
+      final completedJob = state.activeJob?.copyWith(
+        status: JobStatus.delivered,
+        deliveredAt: now,
+        pickedUpAt: pickedUpAt,
+        durationMinutes: durationMinutes,
+      );
+
+      final notification = _createNotification(
+        title: '¡Viaje Finalizado!',
+        body: 'Has completado el viaje exitosamente.',
+        type: NotificationType.tripCompleted,
+        tripId: tripId.toString(),
+        icon: Icons.check_circle,
+      );
+
+      if (completedJob != null) {
+        state = state.copyWith(
+          activeJob: null,
+          jobHistory: [completedJob, ...state.jobHistory],
+          isLoading: false,
+          clearActiveJob: true,
+          notifications: [notification, ...state.notifications],
+        );
+      }
+
+      _reverb.unsubscribeFromChannel('delivery.trip.$tripId');
+      await fetchAvailableJobs();
+
+      debugPrint('✅ Viaje simple completado: $tripId');
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
       rethrow;
@@ -1076,6 +1183,8 @@ class JobNotifier extends StateNotifier<JobState> {
     return JobOffer(
       id: d['id']?.toString() ?? '',
       vehicleType: _parseVehicleType(d['vehicle_type'] ?? d['vehicleType']),
+      serviceType: _parseServiceType(
+          d['service_type'] ?? d['serviceType'] ?? d['type'] ?? ''),
       pickupAddress: d['pickup_address'] ?? d['pickupAddress'] ?? '',
       deliveryAddress: d['delivery_address'] ?? d['deliveryAddress'] ?? '',
       pickupLat: _toDouble(d['pickup_lat'] ?? d['pickupLat']),
@@ -1093,6 +1202,9 @@ class JobNotifier extends StateNotifier<JobState> {
       estimatedFare: _toDouble(d['estimated_fare'] ?? d['estimatedFare']),
       distance: _toDouble(d['distance']),
       customerNote: d['customer_note'] ?? d['note'],
+      baseFare: _toDouble(d['base_fare'] ?? d['baseFare']),
+      perKmRate: _toDouble(d['per_km_rate'] ?? d['perKmRate']),
+      minimumFare: _toDouble(d['minimum_fare'] ?? d['minimumFare']),
     );
   }
 
@@ -1168,6 +1280,8 @@ class JobNotifier extends StateNotifier<JobState> {
       driverId:
           trip['driver_id']?.toString() ?? trip['driverId']?.toString() ?? '',
       vehicleType: _parseVehicleType(vehicleTypeStr),
+      serviceType: _parseServiceType(
+          trip['service_type'] ?? trip['serviceType'] ?? trip['type'] ?? ''),
       pickupAddress: trip['origin_address'] ??
           trip['origin_url'] ??
           trip['pickupAddress'] ??
@@ -1201,6 +1315,9 @@ class JobNotifier extends StateNotifier<JobState> {
       acceptedAt: acceptedAt,
       pickedUpAt: pickedUpAt,
       deliveredAt: deliveredAt,
+      baseFare: _toDouble(trip['base_fare'] ?? trip['baseFare']),
+      perKmRate: _toDouble(trip['per_km_rate'] ?? trip['perKmRate']),
+      minimumFare: _toDouble(trip['minimum_fare'] ?? trip['minimumFare']),
     );
   }
 
@@ -1208,23 +1325,52 @@ class JobNotifier extends StateNotifier<JobState> {
     switch (type?.toLowerCase()) {
       case 'motorcycle':
         return VehicleType.motorcycle;
-      case 'pickup':
-        return VehicleType.pickup;
+      case 'car':
+        return VehicleType.car;
       case 'van':
       case 'minivan':
         return VehicleType.minivan;
-      case 'car':
-        return VehicleType.car;
-      case 'suv':
-        return VehicleType.suv;
-      case 'mototaxi':
-        return VehicleType.mototaxi;
+      case 'truck':
+        return VehicleType.truck;
+      case 'torito':
+        return VehicleType.torito;
       case 'bicycle':
         return VehicleType.bicycle;
-      case 'truck':
-        return VehicleType.pickup;
       default:
-        return VehicleType.pickup;
+        return VehicleType.car;
+    }
+  }
+
+  ServiceType _parseServiceType(String? type) {
+    switch (type?.toLowerCase().trim()) {
+      case 'mototaxi':
+      case 'passenger':
+      case 'people':
+      case 'personas':
+      case 'pasajero':
+      case 'pasajeros':
+        return ServiceType.mototaxi;
+      case 'taxi':
+        return ServiceType.taxi;
+      case 'moto_flash':
+      case 'motoflash':
+      case 'flash':
+        return ServiceType.motoFlash;
+      case 'cargo':
+      case 'carga':
+        return ServiceType.cargo;
+      case 'delivery':
+      case 'entrega':
+      case 'paquete':
+      case 'paquetes':
+        return ServiceType.delivery;
+      case 'small_cargo':
+      case 'smallcargo':
+      case 'carga_pequena':
+      case 'carga_pequeña':
+        return ServiceType.smallCargo;
+      default:
+        return ServiceType.delivery;
     }
   }
 

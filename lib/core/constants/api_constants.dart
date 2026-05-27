@@ -67,6 +67,8 @@ class ApiConstants {
   static String deliveryReject(String trip) => '/deliveries/$trip/reject';
   static String deliveryUpdateStatus(String trip) => '/deliveries/$trip/status';
   static String deliveryComplete(String trip) => '/deliveries/$trip/complete';
+  static String deliveryCompleteSimple(String trip) =>
+      '/deliveries/$trip/complete-simple';
   static String deliveryGetPod(String trip) => '/deliveries/$trip/pod';
 
   // Wallet
