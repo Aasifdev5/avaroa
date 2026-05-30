@@ -33,6 +33,7 @@ class Job {
   final double? baseFare;
   final double? perKmRate;
   final double? minimumFare;
+  final int? numPassengers;
 
   Job({
     required this.id,
@@ -66,6 +67,7 @@ class Job {
     this.baseFare,
     this.perKmRate,
     this.minimumFare,
+    this.numPassengers,
   });
 
   bool get isPodRequired => serviceType.requiresPod;
@@ -167,6 +169,7 @@ class Job {
     double? baseFare,
     double? perKmRate,
     double? minimumFare,
+    int? numPassengers,
   }) {
     return Job(
       id: id ?? this.id,
@@ -200,6 +203,7 @@ class Job {
       baseFare: baseFare ?? this.baseFare,
       perKmRate: perKmRate ?? this.perKmRate,
       minimumFare: minimumFare ?? this.minimumFare,
+      numPassengers: numPassengers ?? this.numPassengers,
     );
   }
 }
@@ -228,6 +232,7 @@ class JobOffer {
   final double? baseFare;
   final double? perKmRate;
   final double? minimumFare;
+  final int? numPassengers;
 
   JobOffer({
     required this.id,
@@ -253,6 +258,7 @@ class JobOffer {
     this.baseFare,
     this.perKmRate,
     this.minimumFare,
+    this.numPassengers,
   });
 
   bool get isPodRequired => serviceType.requiresPod;
@@ -268,6 +274,13 @@ class JobOffer {
       return '${(distance! * 1000).toStringAsFixed(0)} m';
     }
     return '${distance!.toStringAsFixed(1)} km';
+  }
+
+  String get passengerCountDisplay {
+    if (numPassengers == null || numPassengers! <= 1) return 'Ninguno';
+    final additional = numPassengers! - 1;
+    if (additional == 1) return '1 pasajero extra';
+    return '$additional pasajeros extra';
   }
 
   Job toJob(String driverId) {

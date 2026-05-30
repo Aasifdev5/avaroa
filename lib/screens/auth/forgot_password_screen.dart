@@ -1,4 +1,3 @@
-// lib/screens/auth/forgot_password_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,36 +68,38 @@ class ForgotPasswordScreen extends ConsumerWidget {
     }
   }
 
-  // --- Step 1: Email ---
   Widget _buildEmailStep(
       ForgotPasswordState state, ForgotPasswordNotifier notifier) {
     return Column(
       key: const ValueKey('email'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('¿Olvidaste tu contraseña?',
+        Text('Olvidaste tu contrasena?',
             style: GoogleFonts.inter(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
                 color: Colors.white)),
         const SizedBox(height: 12),
-        Text('Ingresa tu correo para recibir el código de recuperación.',
+        Text('Ingresa tu correo para recibir el codigo de recuperacion.',
             style: TextStyle(color: Colors.white70, fontSize: 15)),
         const SizedBox(height: 32),
         _buildGlassCard(
           child: Column(
             children: [
               _buildTextField(
-                  hint: 'Correo electrónico',
-                  icon: Icons.email_outlined,
-                  onChanged: notifier.setEmail,
-                  errorText: state.error),
+                hint: 'Correo electronico',
+                icon: Icons.email_outlined,
+                onChanged: notifier.setEmail,
+                errorText: state.error,
+                keyboardType: TextInputType.emailAddress,
+              ),
               const SizedBox(height: 24),
               CustomButton(
-                  text: 'Enviar código',
-                  onPressed: state.isLoading ? null : notifier.sendResetEmail,
-                  isLoading: state.isLoading,
-                  color: AppColors.accent),
+                text: 'Enviar codigo',
+                onPressed: state.isLoading ? null : notifier.sendResetEmail,
+                isLoading: state.isLoading,
+                color: AppColors.accent,
+              ),
             ],
           ),
         ),
@@ -106,7 +107,6 @@ class ForgotPasswordScreen extends ConsumerWidget {
     );
   }
 
-  // --- Step 2: OTP (Dual Channel UI) ---
   Widget _buildOtpStep(
       ForgotPasswordState state, ForgotPasswordNotifier notifier) {
     final defaultPinTheme = PinTheme(
@@ -121,7 +121,6 @@ class ForgotPasswordScreen extends ConsumerWidget {
       ),
     );
 
-    // Build channel indicator
     Widget channelIndicator = const SizedBox.shrink();
     if (state.channels.isNotEmpty) {
       final isDual = state.channels.length > 1;
@@ -149,7 +148,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
             Text(
               isDual
                   ? 'Enviado a WhatsApp y Email'
-                  : 'Enviado a ${state.channels.first == 'whatsapp' ? 'WhatsApp' : 'Email'}',
+                  : 'Enviado a ${state.channels.first == "whatsapp" ? "WhatsApp" : "Email"}',
               style: TextStyle(
                 color: isDual ? Colors.green : Colors.white70,
                 fontSize: 13,
@@ -165,13 +164,13 @@ class ForgotPasswordScreen extends ConsumerWidget {
       key: const ValueKey('otp'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Verificar código',
+        Text('Verificar codigo',
             style: GoogleFonts.inter(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
                 color: Colors.white)),
         const SizedBox(height: 8),
-        Text('Enviamos un código a ${state.maskedEmail ?? state.email}',
+        Text('Enviamos un codigo a ${state.maskedEmail ?? state.email}',
             style: TextStyle(color: Colors.white70)),
         const SizedBox(height: 16),
         Center(child: channelIndicator),
@@ -190,20 +189,43 @@ class ForgotPasswordScreen extends ConsumerWidget {
               ),
               if (state.error != null)
                 Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(state.error!,
-                        style: TextStyle(color: Colors.redAccent))),
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.error_outline,
+                            color: Colors.redAccent, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            state.error!,
+                            style: TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               const SizedBox(height: 32),
               CustomButton(
-                  text: 'Verificar código',
-                  onPressed: state.isLoading ? null : notifier.verifyOtp,
-                  isLoading: state.isLoading,
-                  color: AppColors.accent),
+                text: 'Verificar codigo',
+                onPressed: state.isLoading ? null : notifier.verifyOtp,
+                isLoading: state.isLoading,
+                color: AppColors.accent,
+              ),
               const SizedBox(height: 16),
               Wrap(
                 alignment: WrapAlignment.center,
                 children: [
-                  Text('¿No recibiste el código? ',
+                  Text('No recibiste el codigo? ',
                       style: TextStyle(color: Colors.white60, fontSize: 13)),
                   GestureDetector(
                     onTap: state.canResendOtp ? notifier.resendOtp : null,
@@ -225,7 +247,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    'Reenviará a ambos canales',
+                    'Reenviara a ambos canales',
                     style: TextStyle(
                       color: Colors.white38,
                       fontSize: 11,
@@ -239,14 +261,13 @@ class ForgotPasswordScreen extends ConsumerWidget {
     );
   }
 
-  // --- Step 3: New Password ---
   Widget _buildNewPasswordStep(
       ForgotPasswordState state, ForgotPasswordNotifier notifier) {
     return Column(
       key: const ValueKey('pass'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Nueva contraseña',
+        Text('Nueva contrasena',
             style: GoogleFonts.inter(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
@@ -256,27 +277,56 @@ class ForgotPasswordScreen extends ConsumerWidget {
           child: Column(
             children: [
               _buildTextField(
-                  hint: 'Contraseña',
-                  icon: Icons.lock_outline,
-                  onChanged: notifier.setNewPassword,
-                  isPassword: true),
+                hint: 'Contrasena',
+                icon: Icons.lock_outline,
+                onChanged: notifier.setNewPassword,
+                isPassword: true,
+                errorText:
+                    state.error != null && state.error!.contains('contrasena')
+                        ? state.error
+                        : null,
+              ),
               const SizedBox(height: 16),
               _buildTextField(
-                  hint: 'Confirmar contraseña',
-                  icon: Icons.lock_reset,
-                  onChanged: notifier.setConfirmPassword,
-                  isPassword: true),
-              if (state.error != null)
+                hint: 'Confirmar contrasena',
+                icon: Icons.lock_reset,
+                onChanged: notifier.setConfirmPassword,
+                isPassword: true,
+              ),
+              if (state.error != null && !state.error!.contains('contrasena'))
                 Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(state.error!,
-                        style: TextStyle(color: Colors.redAccent))),
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.error_outline,
+                            color: Colors.redAccent, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            state.error!,
+                            style: TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
               CustomButton(
-                  text: 'Restablecer contraseña',
-                  onPressed: state.isLoading ? null : notifier.resetPassword,
-                  isLoading: state.isLoading,
-                  color: AppColors.accent),
+                text: 'Restablecer contrasena',
+                onPressed: state.isLoading ? null : notifier.resetPassword,
+                isLoading: state.isLoading,
+                color: AppColors.accent,
+              ),
             ],
           ),
         ),
@@ -284,7 +334,6 @@ class ForgotPasswordScreen extends ConsumerWidget {
     );
   }
 
-  // --- Step 4: Success ---
   Widget _buildSuccessStep(BuildContext context) {
     return Center(
       child: Column(
@@ -294,19 +343,19 @@ class ForgotPasswordScreen extends ConsumerWidget {
               .animate()
               .scale(),
           const SizedBox(height: 24),
-          Text('¡Éxito!',
+          Text('Exito!',
               style: GoogleFonts.inter(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
                   color: Colors.white)),
           const SizedBox(height: 12),
           const Text(
-              'Contraseña actualizada correctamente.\nNotificación enviada a WhatsApp y Email.',
+              'Contrasena actualizada correctamente.\nNotificacion enviada a WhatsApp y Email.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 40),
           CustomButton(
-              text: 'Volver al inicio de sesión',
+              text: 'Volver al inicio de sesion',
               onPressed: () => Navigator.pop(context),
               color: AppColors.accent),
         ],
@@ -314,9 +363,8 @@ class ForgotPasswordScreen extends ConsumerWidget {
     );
   }
 
-  // --- Helpers ---
   Widget _buildProgressIndicator(ForgotPasswordStep currentStep) {
-    final steps = ['Email', 'Código', 'Nueva', 'Listo'];
+    final steps = ['Email', 'Codigo', 'Nueva', 'Listo'];
     final currentIndex = ForgotPasswordStep.values.indexOf(currentStep);
     return Row(
       children: List.generate(steps.length, (index) {
@@ -327,7 +375,7 @@ class ForgotPasswordScreen extends ConsumerWidget {
               CircleAvatar(
                 radius: 18,
                 backgroundColor: isActive ? AppColors.accent : Colors.white10,
-                child: Text('${index + 1}',
+                child: Text('${index + 1}', // FIXED: removed backslash before $
                     style: const TextStyle(
                         color: Colors.white, fontWeight: FontWeight.bold)),
               ),
@@ -355,30 +403,69 @@ class ForgotPasswordScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildTextField(
-      {required String hint,
-      required IconData icon,
-      required Function(String) onChanged,
-      String? errorText,
-      bool isPassword = false}) {
-    return TextField(
-      onChanged: onChanged,
-      obscureText: isPassword,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.white38),
-        prefixIcon: Icon(icon, color: Colors.white70),
-        filled: true,
-        fillColor: Colors.white.withOpacity(0.05),
-        errorText: errorText,
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.accent)),
-      ),
+  Widget _buildTextField({
+    required String hint,
+    required IconData icon,
+    required Function(String) onChanged,
+    String? errorText,
+    bool isPassword = false,
+    TextInputType? keyboardType,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          onChanged: onChanged,
+          obscureText: isPassword,
+          keyboardType: keyboardType,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TextStyle(color: Colors.white38),
+            prefixIcon: Icon(icon, color: Colors.white70),
+            filled: true,
+            fillColor: Colors.white.withOpacity(0.05),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: errorText != null
+                    ? AppColors.danger
+                    : Colors.white.withOpacity(0.1),
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: errorText != null ? AppColors.danger : AppColors.accent,
+              ),
+            ),
+            errorText: errorText,
+            errorStyle: const TextStyle(color: Colors.redAccent),
+          ),
+        ),
+        if (errorText != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, size: 14, color: Colors.redAccent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    errorText,
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

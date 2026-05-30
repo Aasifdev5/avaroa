@@ -51,7 +51,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     _yearController = TextEditingController(text: state.vehicleYear);
     _colorController = TextEditingController(text: state.vehicleColor);
 
-    // Add listeners for real-time validation
     _nameController.addListener(() => _validateName(_nameController.text));
     _emailController.addListener(() => _validateEmail(_emailController.text));
     _phoneController.addListener(() => _validatePhone(_phoneController.text));
@@ -59,16 +58,9 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
         .addListener(() => _validatePassword(_passwordController.text));
   }
 
-  // Real-time validation methods
   void _validateName(String value) {
     setState(() {
-      if (value.isEmpty) {
-        _isNameValid = false;
-      } else if (value.length < 3) {
-        _isNameValid = false;
-      } else {
-        _isNameValid = true;
-      }
+      _isNameValid = value.trim().length >= 3;
     });
   }
 
@@ -405,7 +397,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Password Field with real-time validation
+          // ENHANCED: Password Field with requirements checklist
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -422,37 +414,17 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   _validatePassword(value);
                 },
               ),
-              const SizedBox(height: 8),
-              // Password strength indicator
-              Row(
-                children: [
-                  Icon(
-                    _passwordController.text.length >= 8
-                        ? Icons.check_circle
-                        : Icons.info_outline,
-                    size: 14,
-                    color: _passwordController.text.length >= 8
-                        ? AppColors.success
-                        : AppColors.surface,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Mínimo 8 caracteres',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      color: _passwordController.text.length >= 8
-                          ? AppColors.success
-                          : AppColors.surface,
-                    ),
-                  ),
-                ],
-              ),
-              if (_passwordController.text.isNotEmpty &&
-                  _passwordController.text.length < 8)
+              const SizedBox(height: 12),
+              // Password requirements checklist
+              _buildPasswordRequirements(_passwordController.text),
+              if ((_passwordController.text.isNotEmpty &&
+                      _passwordController.text.length < 8) ||
+                  state.fieldErrors.getError('password') != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4, left: 12),
+                  padding: const EdgeInsets.only(top: 8, left: 12),
                   child: Text(
-                    '⚠️ La contraseña es muy corta. Debe tener al menos 8 caracteres.',
+                    state.fieldErrors.getError('password') ??
+                        '⚠️ La contraseña es muy corta. Debe tener al menos 8 caracteres.',
                     style: GoogleFonts.inter(
                       fontSize: 12,
                       color: AppColors.danger,
@@ -508,6 +480,62 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  // ENHANCED: Widget que muestra checklist de requisitos de contraseña
+  Widget _buildPasswordRequirements(String password) {
+    final hasMinLength = password.length >= 8;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.surface.withOpacity(0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Requisitos de la contraseña:',
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.dark,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildRequirementRow(
+            icon: hasMinLength
+                ? Icons.check_circle
+                : Icons.radio_button_unchecked,
+            color: hasMinLength ? AppColors.success : AppColors.surface,
+            text: 'Mínimo 8 caracteres',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRequirementRow({
+    required IconData icon,
+    required Color color,
+    required String text,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 8),
+        Text(
+          text,
+          style: GoogleFonts.inter(
+            fontSize: 12,
+            color: color,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 
@@ -859,7 +887,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.credit_card_outlined,
             file: state.idCardFront,
             fieldError: state.fieldErrors.getError('id_card_front'),
-            onPick: (source) => _pickDocument(notifier.setIdCardFront, source),
+            onPick: (source) =>
+                _pickDocument(notifier.setIdCardFront, source, 'id_card_front'),
             onRemove: () => notifier.setIdCardFront(null),
             onPreview: state.idCardFront != null
                 ? () => _showPreview(
@@ -875,7 +904,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.credit_card_outlined,
             file: state.idCardBack,
             fieldError: state.fieldErrors.getError('id_card_back'),
-            onPick: (source) => _pickDocument(notifier.setIdCardBack, source),
+            onPick: (source) =>
+                _pickDocument(notifier.setIdCardBack, source, 'id_card_back'),
             onRemove: () => notifier.setIdCardBack(null),
             onPreview: state.idCardBack != null
                 ? () =>
@@ -891,8 +921,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.contact_page_outlined,
             file: state.driversLicenseFront,
             fieldError: state.fieldErrors.getError('drivers_license_front'),
-            onPick: (source) =>
-                _pickDocument(notifier.setDriversLicenseFront, source),
+            onPick: (source) => _pickDocument(notifier.setDriversLicenseFront,
+                source, 'drivers_license_front'),
             onRemove: () => notifier.setDriversLicenseFront(null),
             onPreview: state.driversLicenseFront != null
                 ? () => _showPreview(
@@ -908,8 +938,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.contact_page_outlined,
             file: state.driversLicenseBack,
             fieldError: state.fieldErrors.getError('drivers_license_back'),
-            onPick: (source) =>
-                _pickDocument(notifier.setDriversLicenseBack, source),
+            onPick: (source) => _pickDocument(
+                notifier.setDriversLicenseBack, source, 'drivers_license_back'),
             onRemove: () => notifier.setDriversLicenseBack(null),
             onPreview: state.driversLicenseBack != null
                 ? () => _showPreview(
@@ -925,7 +955,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.article_outlined,
             file: state.ruat,
             fieldError: state.fieldErrors.getError('ruat'),
-            onPick: (source) => _pickDocument(notifier.setRuat, source),
+            onPick: (source) => _pickDocument(notifier.setRuat, source, 'ruat'),
             onRemove: () => notifier.setRuat(null),
             onPreview: state.ruat != null
                 ? () => _showPreview(context, state.ruat!, 'RUAT')
@@ -940,7 +970,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.fact_check_outlined,
             file: state.soat,
             fieldError: state.fieldErrors.getError('soat'),
-            onPick: (source) => _pickDocument(notifier.setSoat, source),
+            onPick: (source) => _pickDocument(notifier.setSoat, source, 'soat'),
             onRemove: () => notifier.setSoat(null),
             onPreview: state.soat != null
                 ? () => _showPreview(context, state.soat!, 'SOAT')
@@ -955,8 +985,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             icon: Icons.shield_outlined,
             file: state.insuranceCertificate,
             fieldError: state.fieldErrors.getError('insurance_certificate'),
-            onPick: (source) =>
-                _pickDocument(notifier.setInsuranceCertificate, source),
+            onPick: (source) => _pickDocument(notifier.setInsuranceCertificate,
+                source, 'insurance_certificate'),
             onRemove: () => notifier.setInsuranceCertificate(null),
             onPreview: state.insuranceCertificate != null
                 ? () => _showPreview(
@@ -965,8 +995,8 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
           ),
           const SizedBox(height: 32),
 
-          // Document completion status
-          if (!state.areDocumentsComplete && state.hasAnyDocument)
+          // ENHANCED: Document completion status with specific missing list
+          if (!state.areDocumentsComplete)
             Container(
               padding: const EdgeInsets.all(12),
               margin: const EdgeInsets.only(bottom: 16),
@@ -980,7 +1010,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Debe cargar los 7 documentos requeridos para enviar la solicitud',
+                      _getMissingDocumentsMessage(state),
                       style: GoogleFonts.inter(
                         fontSize: 12,
                         color: AppColors.danger,
@@ -1021,6 +1051,22 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
         ],
       ),
     );
+  }
+
+  // ENHANCED: Lista específica de documentos faltantes
+  String _getMissingDocumentsMessage(RegistrationState state) {
+    final missing = <String>[];
+    if (state.idCardFront == null) missing.add('Carnet anverso');
+    if (state.idCardBack == null) missing.add('Carnet reverso');
+    if (state.driversLicenseFront == null) missing.add('Licencia anverso');
+    if (state.driversLicenseBack == null) missing.add('Licencia reverso');
+    if (state.ruat == null) missing.add('RUAT');
+    if (state.soat == null) missing.add('SOAT');
+    if (state.insuranceCertificate == null) missing.add('Seguro');
+
+    if (missing.isEmpty) return 'Verifique los documentos cargados';
+    if (missing.length == 1) return 'Falta: ${missing.first}';
+    return 'Faltan ${missing.length} documentos: ${missing.join(', ')}';
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -1172,25 +1218,48 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   }) {
     final hasFile = file != null && file.path.isNotEmpty;
     final hasError = fieldError != null;
-    final fileSize = hasFile ? file.lengthSync() : 0;
-    final isFileTooLarge = fileSize > 10 * 1024 * 1024; // 10MB
+
+    // ENHANCED: Validación client-side de tipo y tamaño
+    String? clientError;
+    bool isFileTooLarge = false;
+    bool isFileTypeInvalid = false;
+
+    if (hasFile) {
+      try {
+        final size = file.lengthSync();
+        if (size > 10 * 1024 * 1024) {
+          isFileTooLarge = true;
+          clientError = 'Excede 10MB máximo';
+        }
+        final ext = file.path.split('.').last.toLowerCase();
+        if (!['jpg', 'jpeg', 'png', 'pdf'].contains(ext)) {
+          isFileTypeInvalid = true;
+          clientError = 'Formato no válido. Use JPG, PNG o PDF';
+        }
+      } catch (_) {
+        clientError = 'No se pudo leer el archivo';
+      }
+    }
+
+    final showError = hasError || clientError != null;
+    final errorText = fieldError ?? clientError;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: hasError
+        color: showError
             ? AppColors.danger.withOpacity(0.05)
             : hasFile
                 ? AppColors.success.withOpacity(0.05)
                 : AppColors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: hasError
+          color: showError
               ? AppColors.danger
               : hasFile
                   ? AppColors.success
                   : AppColors.surface.withOpacity(0.2),
-          width: hasError || hasFile ? 2 : 1,
+          width: showError || hasFile ? 2 : 1,
         ),
       ),
       child: Column(
@@ -1201,7 +1270,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: hasError
+                  color: showError
                       ? AppColors.danger.withOpacity(0.1)
                       : hasFile
                           ? AppColors.success.withOpacity(0.1)
@@ -1209,12 +1278,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  hasError
+                  showError
                       ? Icons.error_outline
                       : hasFile
                           ? Icons.check_circle
                           : icon,
-                  color: hasError
+                  color: showError
                       ? AppColors.danger
                       : hasFile
                           ? AppColors.success
@@ -1231,7 +1300,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       style: GoogleFonts.inter(
                         fontWeight: FontWeight.w600,
                         fontSize: 15,
-                        color: hasError
+                        color: showError
                             ? AppColors.danger
                             : hasFile
                                 ? AppColors.success
@@ -1239,13 +1308,13 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       ),
                     ),
                     Text(
-                      hasError
-                          ? fieldError!
+                      showError
+                          ? errorText!
                           : hasFile
                               ? 'Documento cargado correctamente'
                               : subtitle,
                       style: GoogleFonts.inter(
-                        color: hasError
+                        color: showError
                             ? AppColors.danger
                             : hasFile
                                 ? AppColors.success
@@ -1326,7 +1395,34 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 ),
             ],
           ),
-          if (hasFile && isFileTooLarge) ...[
+          // ENHANCED: Mostrar error específico del archivo debajo
+          if (showError && !hasFile) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: AppColors.danger, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      errorText!,
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        color: AppColors.danger,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (hasFile && (isFileTooLarge || isFileTypeInvalid)) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(8),
@@ -1341,10 +1437,11 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'El archivo excede 10MB. Por favor, comprima o seleccione un archivo más pequeño.',
+                      clientError!,
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         color: AppColors.danger,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -1352,7 +1449,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
               ),
             ),
           ],
-          if (hasFile && !isFileTooLarge) ...[
+          if (hasFile && !(isFileTooLarge || isFileTypeInvalid)) ...[
             const SizedBox(height: 16),
             GestureDetector(
               onTap: onPreview,
@@ -1391,7 +1488,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              _formatFileSize(fileSize),
+              _formatFileSize(file.lengthSync()),
               style: GoogleFonts.inter(
                 fontSize: 11,
                 color: AppColors.surface,
@@ -1518,20 +1615,40 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  // ENHANCED: Validación de tipo de archivo además de tamaño
   Future<void> _pickDocument(
-      Function(File?) onPicked, FileSource source) async {
+      Function(File?) onPicked, FileSource source, String fieldName) async {
     final picked = await FilePickerHelper.pickFile(source: source);
     if (picked != null) {
       final file = File(picked.path);
-      final size = file.lengthSync();
+      final ext = file.path.split('.').last.toLowerCase();
+      final allowed = ['jpg', 'jpeg', 'png', 'pdf'];
 
-      // Check file size (10MB max)
+      // Validar formato
+      if (!allowed.contains(ext)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Formato no válido. Use JPG, PNG o PDF.',
+                style: GoogleFonts.inter(),
+              ),
+              backgroundColor: AppColors.danger,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+
+      // Validar tamaño
+      final size = file.lengthSync();
       if (size > 10 * 1024 * 1024) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'El archivo excede 10MB. Por favor, seleccione un archivo más pequeño.',
+                'El archivo excede 10MB. Seleccione uno más pequeño.',
                 style: GoogleFonts.inter(),
               ),
               backgroundColor: AppColors.danger,

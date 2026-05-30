@@ -114,7 +114,6 @@ class RegistrationState {
 
   /// Map frontend vehicle type to backend value (all 6 types)
   String get backendVehicleType {
-    // Store the exact value as selected from dropdown (moto, automovil, etc.)
     return vehicleType;
   }
 
@@ -367,7 +366,9 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
       errors['email'] = ['El correo electrónico es requerido'];
     } else if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
         .hasMatch(state.email.trim())) {
-      errors['email'] = ['El correo electrónico no es válido'];
+      errors['email'] = [
+        'El correo electrónico no es válido. Use formato: ejemplo@dominio.com'
+      ];
     }
 
     if (state.phone.trim().isEmpty) {
@@ -412,7 +413,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     } else {
       final year = int.tryParse(state.vehicleYear.trim());
       if (year == null) {
-        errors['vehicle_year'] = ['El año debe ser un número'];
+        errors['vehicle_year'] = ['El año debe ser un número válido'];
       } else if (year < 1990) {
         errors['vehicle_year'] = ['El año debe ser 1990 o posterior'];
       } else if (year > DateTime.now().year + 1) {
@@ -431,8 +432,46 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
     return errors;
   }
 
+  // ENHANCED: Validación específica por documento (tipo y tamaño)
+  Map<String, List<String>> _validateDocumentsClientSide() {
+    final errors = <String, List<String>>{};
+    final allowedExtensions = ['jpg', 'jpeg', 'png', 'pdf'];
+    const maxSizeBytes = 10 * 1024 * 1024; // 10MB
+
+    void validateFile(File? file, String field, String label) {
+      if (file == null || file.path.isEmpty) {
+        errors[field] = ['$label: documento requerido'];
+        return;
+      }
+      final ext = file.path.split('.').last.toLowerCase();
+      if (!allowedExtensions.contains(ext)) {
+        errors[field] = ['$label: formato no válido. Use JPG, PNG o PDF'];
+      }
+      try {
+        final size = file.lengthSync();
+        if (size > maxSizeBytes) {
+          errors[field] = ['$label: excede 10MB máximo permitido'];
+        }
+      } catch (_) {
+        errors[field] = ['$label: no se pudo leer el archivo'];
+      }
+    }
+
+    validateFile(state.idCardFront, 'id_card_front', 'Carnet - Anverso');
+    validateFile(state.idCardBack, 'id_card_back', 'Carnet - Reverso');
+    validateFile(state.driversLicenseFront, 'drivers_license_front',
+        'Licencia - Anverso');
+    validateFile(
+        state.driversLicenseBack, 'drivers_license_back', 'Licencia - Reverso');
+    validateFile(state.ruat, 'ruat', 'RUAT');
+    validateFile(state.soat, 'soat', 'SOAT');
+    validateFile(state.insuranceCertificate, 'insurance_certificate',
+        'Seguro Vehicular');
+
+    return errors;
+  }
+
   Future<bool> submitPersonalInfo() async {
-    // Client-side validation
     final clientErrors = _validatePersonalInfoClientSide();
     if (clientErrors.isNotEmpty) {
       state = state.copyWith(
@@ -503,7 +542,6 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   }
 
   Future<bool> submitVehicleInfo() async {
-    // Client-side validation
     final clientErrors = _validateVehicleInfoClientSide();
     if (clientErrors.isNotEmpty) {
       state = state.copyWith(
@@ -573,39 +611,12 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
   }
 
   Future<bool> submitDocuments() async {
-    if (!state.areDocumentsComplete) {
-      // Build per-document errors
-      final errors = <String, List<String>>{};
-      if (state.idCardFront == null || state.idCardFront!.path.isEmpty) {
-        errors['id_card_front'] = ['Foto anverso de carnet requerida'];
-      }
-      if (state.idCardBack == null || state.idCardBack!.path.isEmpty) {
-        errors['id_card_back'] = ['Foto reverso de carnet requerida'];
-      }
-      if (state.driversLicenseFront == null ||
-          state.driversLicenseFront!.path.isEmpty) {
-        errors['drivers_license_front'] = [
-          'Foto anverso de licencia requerida'
-        ];
-      }
-      if (state.driversLicenseBack == null ||
-          state.driversLicenseBack!.path.isEmpty) {
-        errors['drivers_license_back'] = ['Foto reverso de licencia requerida'];
-      }
-      if (state.ruat == null || state.ruat!.path.isEmpty) {
-        errors['ruat'] = ['RUAT requerido'];
-      }
-      if (state.soat == null || state.soat!.path.isEmpty) {
-        errors['soat'] = ['SOAT requerido'];
-      }
-      if (state.insuranceCertificate == null ||
-          state.insuranceCertificate!.path.isEmpty) {
-        errors['insurance_certificate'] = ['Seguro vehicular requerido'];
-      }
-
+    // ENHANCED: Validación client-side específica por archivo
+    final docErrors = _validateDocumentsClientSide();
+    if (docErrors.isNotEmpty) {
       state = state.copyWith(
-        fieldErrors: FieldErrors(errors),
-        error: 'Por favor suba todos los documentos requeridos',
+        fieldErrors: FieldErrors(docErrors),
+        error: 'Corrija los errores en los documentos marcados',
       );
       return false;
     }
@@ -620,7 +631,9 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
         isLoading: true, error: null, fieldErrors: const FieldErrors({}));
 
     try {
-      final formData = FormData.fromMap({
+      // CRITICAL FIX: Crear MultipartFile directamente en el mapa fields
+      // en lugar de crear FormData y extraerlos de vuelta
+      final fields = <String, dynamic>{
         'driver_id': state.driverId.toString(),
         'id_card_front': await MultipartFile.fromFile(
           state.idCardFront!.path,
@@ -651,28 +664,11 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
           state.insuranceCertificate!.path,
           filename: 'insurance_${DateTime.now().millisecondsSinceEpoch}.jpg',
         ),
-      });
+      };
 
       final response = await ApiService.uploadMultipleFiles(
         ApiConstants.registerDocuments,
-        fields: {
-          'driver_id': state.driverId.toString(),
-          'id_card_front':
-              formData.files.firstWhere((f) => f.key == 'id_card_front').value,
-          'id_card_back':
-              formData.files.firstWhere((f) => f.key == 'id_card_back').value,
-          'drivers_license_front': formData.files
-              .firstWhere((f) => f.key == 'drivers_license_front')
-              .value,
-          'drivers_license_back': formData.files
-              .firstWhere((f) => f.key == 'drivers_license_back')
-              .value,
-          'ruat': formData.files.firstWhere((f) => f.key == 'ruat').value,
-          'soat': formData.files.firstWhere((f) => f.key == 'soat').value,
-          'insurance_certificate': formData.files
-              .firstWhere((f) => f.key == 'insurance_certificate')
-              .value,
-        },
+        fields: fields,
       );
 
       if (response['success'] == true) {
@@ -703,7 +699,7 @@ class RegistrationNotifier extends StateNotifier<RegistrationState> {
           fieldErrors: fieldErrors,
           error: fieldErrors.hasErrors
               ? fieldErrors.firstMessage
-              : 'Error de validación',
+              : 'Error de validación de documentos',
         );
       } else {
         state = state.copyWith(

@@ -44,7 +44,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     OnboardingPage(
       title: 'Ganancias Claras',
       description:
-          'Tarifa fija de 1.20 Bs por minuto. Comisión del 13% por entrega completada. Recarga tu saldo fácilmente por WhatsApp.',
+          'Tarifa fija de 1.15 Bs por minuto. Comisión del 13% por entrega completada. Recarga tu saldo fácilmente por WhatsApp.',
       icon: Icons.account_balance_wallet,
       color: AppColors.brandBlue, // UPDATED - yellow accent for earnings
     ),
@@ -188,7 +188,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
             child: ClipOval(
               child: Image.asset(
-                'assets/icon-removebg.png',
+                'assets/avaroa.png',
                 width: 160,
                 height: 160,
                 fit: BoxFit.contain,

@@ -1,4 +1,3 @@
-// lib/providers/forgot_password_provider.dart
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/api_constants.dart';
@@ -17,7 +16,7 @@ class ForgotPasswordState {
   final int countdown;
   final String? resetToken;
   final String? maskedEmail;
-  final List<String> channels; // ['whatsapp', 'email'] or single
+  final List<String> channels;
 
   ForgotPasswordState({
     this.step = ForgotPasswordStep.email,
@@ -66,7 +65,6 @@ class ForgotPasswordState {
       newPassword == confirmPassword && newPassword.isNotEmpty;
   bool get isValidPassword => newPassword.length >= 6;
 
-  // Helper to check if both channels were used
   bool get sentToBoth => channels.length > 1;
   String get channelDisplay => channels.join(' y ');
 }
@@ -84,11 +82,14 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
   void setConfirmPassword(String value) =>
       state = state.copyWith(confirmPassword: value, error: null);
 
-  /// Step 1: Send OTP to BOTH WhatsApp AND Email
   Future<bool> sendResetEmail() async {
-    if (state.email.isEmpty ||
-        !RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(state.email)) {
-      state = state.copyWith(error: 'Ingrese un correo válido');
+    if (state.email.isEmpty) {
+      state = state.copyWith(error: 'El correo electronico es requerido');
+      return false;
+    }
+    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(state.email)) {
+      state = state.copyWith(
+          error: 'Ingrese un correo electronico valido (ejemplo@dominio.com)');
       return false;
     }
 
@@ -102,8 +103,6 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
 
       if (response.data['success'] == true) {
         final data = response.data['data'];
-
-        // Parse channels array from backend
         final channels = List<String>.from(data['channels'] ?? []);
 
         state = state.copyWith(
@@ -118,7 +117,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
       } else {
         state = state.copyWith(
           isLoading: false,
-          error: response.data['message'] ?? 'Error al enviar código',
+          error: response.data['message'] ?? 'Error al enviar codigo',
         );
         return false;
       }
@@ -131,10 +130,13 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
     }
   }
 
-  /// Step 2: Verify OTP
   Future<bool> verifyOtp() async {
+    if (state.otp.isEmpty) {
+      state = state.copyWith(error: 'Ingrese el codigo de verificacion');
+      return false;
+    }
     if (state.otp.length != 6) {
-      state = state.copyWith(error: 'Ingrese el código de 6 dígitos');
+      state = state.copyWith(error: 'El codigo debe tener 6 digitos');
       return false;
     }
 
@@ -160,7 +162,7 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
       } else {
         state = state.copyWith(
           isLoading: false,
-          error: response.data['message'] ?? 'Código inválido',
+          error: response.data['message'] ?? 'Codigo invalido',
         );
         return false;
       }
@@ -173,18 +175,23 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
     }
   }
 
-  /// Step 3: Reset password
   Future<bool> resetPassword() async {
+    if (state.newPassword.isEmpty) {
+      state = state.copyWith(error: 'Ingrese la nueva contrasena');
+      return false;
+    }
     if (!state.isValidPassword) {
-      state = state.copyWith(error: 'Mínimo 6 caracteres');
+      state = state.copyWith(
+          error: 'La contrasena debe tener al menos 6 caracteres');
       return false;
     }
     if (!state.passwordsMatch) {
-      state = state.copyWith(error: 'Las contraseñas no coinciden');
+      state = state.copyWith(error: 'Las contrasenas no coinciden');
       return false;
     }
-    if (state.resetToken == null) {
-      state = state.copyWith(error: 'Error de sesión. Solicite nuevo código.');
+    if (state.resetToken == null || state.resetToken!.isEmpty) {
+      state =
+          state.copyWith(error: 'Error de sesion. Solicite un nuevo codigo.');
       return false;
     }
 
@@ -216,7 +223,8 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
       } else {
         state = state.copyWith(
           isLoading: false,
-          error: response.data['message'] ?? 'Error al restablecer',
+          error:
+              response.data['message'] ?? 'Error al restablecer la contrasena',
         );
         return false;
       }
@@ -229,7 +237,6 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
     }
   }
 
-  /// Resend OTP - Dual Channel
   Future<bool> resendOtp() async {
     if (!state.canResendOtp) return false;
 
@@ -296,13 +303,67 @@ class ForgotPasswordNotifier extends StateNotifier<ForgotPasswordState> {
   String _parseError(DioException e) {
     if (e.response?.data != null && e.response!.data is Map) {
       final data = e.response!.data as Map;
+
       if (data.containsKey('errors')) {
-        final errors = data['errors'] as Map;
-        return errors.values.first.first.toString();
+        final errors = data['errors'];
+        if (errors is Map) {
+          for (final value in errors.values) {
+            if (value is List && value.isNotEmpty) {
+              return value.first.toString();
+            } else if (value is String) {
+              return value;
+            }
+          }
+        }
       }
-      return data['message'] ?? 'Error de conexión';
+
+      final message = data['message']?.toString();
+      if (message != null &&
+          message.isNotEmpty &&
+          message.toLowerCase() != 'validation error') {
+        return message;
+      }
     }
-    return 'Error de conexión: ${e.message}';
+
+    final statusCode = e.response?.statusCode;
+    switch (statusCode) {
+      case 400:
+        return 'Solicitud invalida. Verifique los datos ingresados.';
+      case 401:
+        return 'No autorizado. Verifique sus credenciales.';
+      case 403:
+        return 'Acceso denegado. No tiene permisos para esta accion.';
+      case 404:
+        return 'Correo no encontrado. Verifique el email ingresado.';
+      case 422:
+        return 'Datos invalidos. Verifique la informacion ingresada.';
+      case 429:
+        return 'Demasiados intentos. Espere un momento antes de reintentar.';
+      case 500:
+        return 'Error del servidor. Intente mas tarde.';
+      case 502:
+        return 'Servicio no disponible. Intente mas tarde.';
+      case 503:
+        return 'Servicio en mantenimiento. Intente mas tarde.';
+    }
+
+    switch (e.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.sendTimeout:
+        return 'Tiempo de espera agotado. Verifique su conexion a internet.';
+      case DioExceptionType.connectionError:
+        return 'Sin conexion a internet. Verifique su red WiFi o datos moviles.';
+      case DioExceptionType.badCertificate:
+        return 'Error de seguridad. Verifique la conexion.';
+      case DioExceptionType.badResponse:
+        return 'Error en la respuesta del servidor. Intente nuevamente.';
+      case DioExceptionType.cancel:
+        return 'Solicitud cancelada.';
+      case DioExceptionType.unknown:
+      default:
+        return 'Error de conexion. Verifique su internet e intente nuevamente.';
+    }
   }
 
   void reset() => state = ForgotPasswordState();

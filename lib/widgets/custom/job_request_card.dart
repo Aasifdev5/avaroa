@@ -8,6 +8,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_config.dart';
 import '../../data/models/job_model.dart';
 import '../../providers/job_provider.dart';
+import '../../core/enums/app_enums.dart';
 import '../../screens/jobs/active_job_screen.dart';
 
 class JobRequestCard extends ConsumerStatefulWidget {
@@ -491,6 +492,13 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                       '${widget.offer.estimatedDuration} min',
                       'Tiempo Est.',
                     ),
+                    if (widget.offer.serviceType == ServiceType.taxi &&
+                        widget.offer.numPassengers != null)
+                      _buildInfoItem(
+                        Icons.people,
+                        widget.offer.passengerCountDisplay,
+                        'Pasajeros',
+                      ),
                   ],
                 ),
                 const SizedBox(height: 20),
@@ -498,7 +506,9 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: isExpired ? null : () => _rejectJob(),
+                        onPressed: (isExpired || _isAccepting)
+                            ? null
+                            : () => _rejectJob(),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           side: const BorderSide(color: AppColors.danger),
@@ -509,7 +519,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                         child: Text(
                           'Rechazar',
                           style: GoogleFonts.inter(
-                            color: isExpired
+                            color: (isExpired || _isAccepting)
                                 ? AppColors.surface
                                 : AppColors.danger,
                             fontWeight: FontWeight.w600,
@@ -520,7 +530,9 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: isExpired ? null : () => _acceptJob(),
+                        onPressed: (isExpired || _isAccepting)
+                            ? null
+                            : () => _acceptJob(),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.brandBlue,
                           foregroundColor: AppColors.white,
@@ -531,10 +543,21 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: Text(
-                          'Aceptar',
-                          style: GoogleFonts.inter(fontWeight: FontWeight.w600),
-                        ),
+                        child: _isAccepting
+                            ? SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                      AppColors.white),
+                                ),
+                              )
+                            : Text(
+                                'Aceptar',
+                                style: GoogleFonts.inter(
+                                    fontWeight: FontWeight.w600),
+                              ),
                       ),
                     ),
                   ],
@@ -608,7 +631,13 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
     );
   }
 
+  bool _isAccepting = false;
+
   Future<void> _acceptJob() async {
+    if (_isAccepting) return; // Prevent double-tap
+
+    setState(() => _isAccepting = true);
+
     try {
       await ref.read(jobProvider.notifier).acceptJob(widget.offer.id);
       if (mounted) {
@@ -620,25 +649,35 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error al aceptar: $e'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al aceptar: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isAccepting = false);
+      }
     }
   }
 
   Future<void> _rejectJob() async {
+    if (_isAccepting) return; // Prevent reject while accepting
+
     try {
       await ref.read(jobProvider.notifier).rejectJob(widget.offer.id);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error al rechazar: $e'),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al rechazar: $e'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
     }
   }
 

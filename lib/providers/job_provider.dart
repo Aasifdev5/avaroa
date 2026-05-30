@@ -722,6 +722,9 @@ class JobNotifier extends StateNotifier<JobState> {
       baseFare: _toDouble(pricing['base_fare']),
       perKmRate: _toDouble(pricing['per_km_rate']),
       minimumFare: _toDouble(pricing['minimum_fare']),
+      numPassengers: job['num_passengers'] != null
+          ? (job['num_passengers'] as num).toInt()
+          : null,
     );
   }
 
@@ -803,9 +806,16 @@ class JobNotifier extends StateNotifier<JobState> {
   }
 
   Future<void> acceptJob(String offerId) async {
-    state = state.copyWith(isLoading: true, clearError: true);
+    // OPTIMIZED: Don't set global loading - let UI handle its own loading state
+    // This prevents UI freeze during API call
     try {
-      await ApiService.initialize();
+      // Pre-fetch the offer before API call to avoid state lookup delays
+      final offer = state.availableOffers.firstWhere(
+        (o) => o.id == offerId,
+        orElse: () => throw Exception('Oferta no encontrada'),
+      );
+
+      // Fire API request immediately
       final response = await ApiService.post(
         ApiConstants.deliveryAccept(offerId),
         {},
@@ -815,12 +825,12 @@ class JobNotifier extends StateNotifier<JobState> {
         throw Exception(response['message'] ?? 'Error al aceptar trabajo');
       }
 
-      final offer = state.availableOffers.firstWhere((o) => o.id == offerId);
       final job = offer.toJob('CURRENT_DRIVER').copyWith(
             status: JobStatus.onWayToPickup,
             acceptedAt: DateTime.now(),
           );
 
+      // Subscribe to trip channel in background (don't block UI)
       _reverb.subscribeToTripChannel(int.parse(offerId));
 
       final notification = _createNotification(
@@ -831,11 +841,13 @@ class JobNotifier extends StateNotifier<JobState> {
         icon: Icons.thumb_up,
       );
 
+      // Single state update - atomic
       state = state.copyWith(
         activeJob: job,
         availableOffers:
             state.availableOffers.where((o) => o.id != offerId).toList(),
         isLoading: false,
+        clearError: true,
         notifications: [notification, ...state.notifications],
       );
       debugPrint('✅ Trabajo aceptado: $offerId');
@@ -1205,6 +1217,11 @@ class JobNotifier extends StateNotifier<JobState> {
       baseFare: _toDouble(d['base_fare'] ?? d['baseFare']),
       perKmRate: _toDouble(d['per_km_rate'] ?? d['perKmRate']),
       minimumFare: _toDouble(d['minimum_fare'] ?? d['minimumFare']),
+      numPassengers: d['num_passengers'] != null
+          ? (d['num_passengers'] as num).toInt()
+          : d['numPassengers'] != null
+              ? (d['numPassengers'] as num).toInt()
+              : null,
     );
   }
 
@@ -1318,6 +1335,11 @@ class JobNotifier extends StateNotifier<JobState> {
       baseFare: _toDouble(trip['base_fare'] ?? trip['baseFare']),
       perKmRate: _toDouble(trip['per_km_rate'] ?? trip['perKmRate']),
       minimumFare: _toDouble(trip['minimum_fare'] ?? trip['minimumFare']),
+      numPassengers: trip['num_passengers'] != null
+          ? (trip['num_passengers'] as num).toInt()
+          : trip['numPassengers'] != null
+              ? (trip['numPassengers'] as num).toInt()
+              : null,
     );
   }
 

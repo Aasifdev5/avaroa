@@ -137,7 +137,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   Widget _buildLogo() {
     return Image.asset(
-      'assets/icon-removebg.png',
+      'assets/avaroa.png',
       width: 280,
       fit: BoxFit.contain,
     )
@@ -175,7 +175,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         ),
       ),
       child: Text(
-        '1.20 Bs/min • 13% comisión',
+        '1.15 Bs/min • 13% comisión',
         style: GoogleFonts.inter(
           fontSize: 13,
           color: AppColors.brandYellow,

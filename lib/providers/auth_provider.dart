@@ -1,4 +1,4 @@
-// lib/providers/auth_provider.dart
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/user_model.dart';
 import '../services/api_service.dart';
@@ -55,7 +55,6 @@ class AuthState {
     );
   }
 
-  /// ✅ Getter en AuthState para poder usarlo desde ref.watch(authProvider)
   bool get isFullyVerified {
     return approvalStatus == 'approved' && (isVerified ?? false);
   }
@@ -109,7 +108,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(
         isLoading: false,
         isAuthenticated: false,
-        error: e.toString(),
+        error: 'Error de conexion. Verifique su internet.',
       );
       return false;
     }
@@ -158,17 +157,46 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = state.copyWith(
           isLoading: false,
           isAuthenticated: false,
-          error: response['message'] ?? 'Error al iniciar sesión',
+          error: response['message'] ?? 'Error al iniciar sesion',
           errorCode: response['code'],
           approvalStatus: response['approval_status'],
           isVerified: response['is_verified'],
         );
       }
+    } on DioException catch (e) {
+      String errorMessage = 'Error al iniciar sesion';
+      String? errorCode;
+
+      if (e.response?.data != null && e.response!.data is Map) {
+        final data = e.response!.data as Map;
+        errorMessage = data['message']?.toString() ?? errorMessage;
+        errorCode = data['code']?.toString();
+      } else if (e.response?.statusCode == 401) {
+        errorMessage = 'Correo electronico o contrasena incorrectos';
+      } else if (e.response?.statusCode == 403) {
+        errorMessage = 'Acceso denegado. Verifique sus credenciales.';
+      } else if (e.response?.statusCode == 422) {
+        errorMessage = 'Datos invalidos. Verifique el correo y contrasena.';
+      } else if (e.response?.statusCode == 500) {
+        errorMessage = 'Error del servidor. Intente mas tarde.';
+      } else if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        errorMessage = 'Tiempo de espera agotado. Verifique su conexion.';
+      } else if (e.type == DioExceptionType.connectionError) {
+        errorMessage = 'Sin conexion a internet. Verifique su red.';
+      }
+
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: false,
+        error: errorMessage,
+        errorCode: errorCode,
+      );
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
         isAuthenticated: false,
-        error: e.toString(),
+        error: 'Error de conexion. Verifique su internet.',
       );
     }
   }

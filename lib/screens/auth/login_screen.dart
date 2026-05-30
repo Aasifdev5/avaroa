@@ -22,6 +22,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 
+  String? _emailError;
+  String? _passwordError;
+
   @override
   void initState() {
     super.initState();
@@ -44,7 +47,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  /// 🎨 Diálogo para conductor NO verificado (pending / under_review)
+  bool _validateEmail(String value) {
+    if (value.isEmpty) {
+      setState(() => _emailError = 'El correo electronico es requerido');
+      return false;
+    }
+    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+    if (!emailRegex.hasMatch(value)) {
+      setState(
+          () => _emailError = 'Ingrese un correo valido (ejemplo@dominio.com)');
+      return false;
+    }
+    setState(() => _emailError = null);
+    return true;
+  }
+
+  bool _validatePassword(String value) {
+    if (value.isEmpty) {
+      setState(() => _passwordError = 'La contrasena es requerida');
+      return false;
+    }
+    if (value.length < 6) {
+      setState(() =>
+          _passwordError = 'La contrasena debe tener al menos 6 caracteres');
+      return false;
+    }
+    setState(() => _passwordError = null);
+    return true;
+  }
+
+  void _performLogin() {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    final isEmailValid = _validateEmail(email);
+    final isPasswordValid = _validatePassword(password);
+
+    if (!isEmailValid || !isPasswordValid) {
+      return;
+    }
+
+    ref.read(authProvider.notifier).clearError();
+    ref.read(authProvider.notifier).login(email, password);
+  }
+
   void _showVerificationDialog(String message) {
     showDialog(
       context: context,
@@ -74,7 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 20),
             Text(
-              'Cuenta en verificación',
+              'Cuenta en verificacion',
               style: GoogleFonts.inter(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -94,7 +140,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Por favor, espera la confirmación del administrador.',
+              'Por favor, espera la confirmacion del administrador.',
               style: GoogleFonts.inter(
                 fontSize: 12,
                 color: AppColors.white.withOpacity(0.5),
@@ -118,7 +164,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  /// 🎨 Diálogo para cuenta SUSPENDIDA
   void _showSuspendedDialog(String message) {
     showDialog(
       context: context,
@@ -187,7 +232,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final authState = ref.watch(authProvider);
 
     ref.listen(authProvider, (previous, next) {
-      // ✅ Navegar si está autenticado y verificado
       if (next.isAuthenticated && !next.isLoading && next.isFullyVerified) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (context) => const MainScreen()),
@@ -195,7 +239,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
       }
 
-      // ⚠️ Manejar errores específicos por código
       if (next.error != null && next.error != previous?.error) {
         if (next.errorCode == 'driver_not_verified') {
           _showVerificationDialog(next.error!);
@@ -204,9 +247,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                next.error!,
-                style: GoogleFonts.inter(fontWeight: FontWeight.w500),
+              content: Row(
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.white),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      next.error!,
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
               ),
               backgroundColor: AppColors.danger,
               behavior: SnackBarBehavior.floating,
@@ -215,6 +266,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               margin: const EdgeInsets.all(16),
               duration: const Duration(seconds: 4),
+              action: SnackBarAction(
+                label: 'OK',
+                textColor: Colors.white,
+                onPressed: () {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                },
+              ),
             ),
           );
         }
@@ -275,7 +333,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ).animate().fadeIn(delay: 300.ms).slideX(),
                 const SizedBox(height: 8),
                 Text(
-                  'Inicia sesión para comenzar a entregar',
+                  'Inicia sesion para comenzar a entregar',
                   style: GoogleFonts.inter(
                     fontSize: 16,
                     color: AppColors.white.withOpacity(0.7),
@@ -295,16 +353,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     children: [
                       _buildTextField(
                         controller: _emailController,
-                        hint: 'Correo electrónico',
+                        hint: 'Correo electronico',
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
+                        errorText: _emailError,
+                        onChanged: (value) {
+                          if (_emailError != null) {
+                            _validateEmail(value);
+                          }
+                        },
                       ),
                       const SizedBox(height: 16),
                       _buildTextField(
                         controller: _passwordController,
-                        hint: 'Contraseña',
+                        hint: 'Contrasena',
                         icon: Icons.lock_outline,
                         obscureText: _obscurePassword,
+                        errorText: _passwordError,
+                        onChanged: (value) {
+                          if (_passwordError != null) {
+                            _validatePassword(value);
+                          }
+                        },
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscurePassword
@@ -332,7 +402,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             );
                           },
                           child: Text(
-                            '¿Olvidaste tu contraseña?',
+                            'Olvidaste tu contrasena?',
                             style: GoogleFonts.inter(
                               color: AppColors.white.withOpacity(0.8),
                             ),
@@ -341,16 +411,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       const SizedBox(height: 24),
                       CustomButton(
-                        text: 'Iniciar sesión',
-                        onPressed: authState.isLoading
-                            ? null
-                            : () {
-                                ref.read(authProvider.notifier).clearError();
-                                ref.read(authProvider.notifier).login(
-                                      _emailController.text.trim(),
-                                      _passwordController.text,
-                                    );
-                              },
+                        text: 'Iniciar sesion',
+                        onPressed: authState.isLoading ? null : _performLogin,
                         isLoading: authState.isLoading,
                         color: AppColors.accent,
                       ),
@@ -370,13 +432,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     },
                     child: RichText(
                       text: TextSpan(
-                        text: '¿Nuevo conductor? ',
+                        text: 'Nuevo conductor? ',
                         style: GoogleFonts.inter(
                           color: AppColors.white.withOpacity(0.7),
                         ),
                         children: [
                           TextSpan(
-                            text: 'Regístrate ahora',
+                            text: 'Registrate ahora',
                             style: GoogleFonts.inter(
                               color: AppColors.accent,
                               fontWeight: FontWeight.w600,
@@ -403,34 +465,70 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     TextInputType? keyboardType,
     bool obscureText = false,
     Widget? suffixIcon,
+    String? errorText,
+    Function(String)? onChanged,
   }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      obscureText: obscureText,
-      style: GoogleFonts.inter(color: AppColors.white),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: GoogleFonts.inter(color: AppColors.white.withOpacity(0.5)),
-        prefixIcon: Icon(icon, color: AppColors.white.withOpacity(0.7)),
-        suffixIcon: suffixIcon,
-        filled: true,
-        fillColor: AppColors.white.withOpacity(0.1),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: AppColors.white.withOpacity(0.2),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: controller,
+          keyboardType: keyboardType,
+          obscureText: obscureText,
+          onChanged: onChanged,
+          style: GoogleFonts.inter(color: AppColors.white),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle:
+                GoogleFonts.inter(color: AppColors.white.withOpacity(0.5)),
+            prefixIcon: Icon(icon, color: AppColors.white.withOpacity(0.7)),
+            suffixIcon: suffixIcon,
+            filled: true,
+            fillColor: AppColors.white.withOpacity(0.1),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: errorText != null
+                    ? AppColors.danger
+                    : AppColors.white.withOpacity(0.2),
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: errorText != null ? AppColors.danger : AppColors.accent,
+              ),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.danger),
+            ),
           ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.accent),
-        ),
-      ),
+        if (errorText != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 12),
+            child: Row(
+              children: [
+                Icon(Icons.error_outline, size: 14, color: AppColors.danger),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    errorText,
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
