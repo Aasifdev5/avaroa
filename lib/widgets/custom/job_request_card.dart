@@ -21,28 +21,38 @@ class JobRequestCard extends ConsumerStatefulWidget {
 }
 
 class _JobRequestCardState extends ConsumerState<JobRequestCard> {
-  late Timer _timer;
+  Timer? _timer; // ← FIX: nullable instead of late
   int timeLeftSeconds = 0;
   bool isExpired = false;
+  bool _isAccepting = false;
 
   @override
   void initState() {
     super.initState();
     _calculateTimeLeft();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) {
-        setState(() => _calculateTimeLeft());
-      }
-    });
+
+    // Only start the timer if the offer hasn't already expired
+    if (!isExpired) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (mounted) {
+          setState(() => _calculateTimeLeft());
+        }
+      });
+    }
   }
 
   void _calculateTimeLeft() {
     final now = DateTime.now();
     final difference = widget.offer.expiresAt.difference(now);
     timeLeftSeconds = difference.inSeconds;
-    isExpired = timeLeftSeconds <= 0;
-    if (isExpired && _timer.isActive) {
-      _timer.cancel();
+
+    if (timeLeftSeconds <= 0) {
+      timeLeftSeconds = 0;
+      isExpired = true;
+      _timer?.cancel(); // ← FIX: null-aware cancel
+      _timer = null;
+    } else {
+      isExpired = false;
     }
   }
 
@@ -62,7 +72,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
 
   @override
   void dispose() {
-    _timer.cancel();
+    _timer?.cancel(); // ← FIX: null-aware cancel
     super.dispose();
   }
 
@@ -631,10 +641,8 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
     );
   }
 
-  bool _isAccepting = false;
-
   Future<void> _acceptJob() async {
-    if (_isAccepting) return; // Prevent double-tap
+    if (_isAccepting) return;
 
     setState(() => _isAccepting = true);
 
@@ -665,7 +673,7 @@ class _JobRequestCardState extends ConsumerState<JobRequestCard> {
   }
 
   Future<void> _rejectJob() async {
-    if (_isAccepting) return; // Prevent reject while accepting
+    if (_isAccepting) return;
 
     try {
       await ref.read(jobProvider.notifier).rejectJob(widget.offer.id);

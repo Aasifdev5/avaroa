@@ -1,4 +1,3 @@
-// lib/main.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,9 +18,9 @@ void main() async {
 
   try {
     await ApiService.initialize();
-    debugPrint('✅ ApiService initialized');
+    debugPrint('ApiService initialized');
   } catch (e) {
-    debugPrint('❌ Failed to initialize ApiService: $e');
+    debugPrint('Failed to initialize ApiService: $e');
   }
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -42,26 +41,71 @@ class MyApp extends ConsumerStatefulWidget {
   ConsumerState<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends ConsumerState<MyApp> {
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   bool _isInitializing = true;
   String? _initError;
+
+  // CRITICAL FIX: Track app lifecycle to handle resume
+  AppLifecycleState? _lastLifecycleState;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializeApp();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // CRITICAL FIX: Handle app lifecycle changes
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    debugPrint('App lifecycle changed: $state (last: $_lastLifecycleState)');
+
+    // When app resumes from background
+    if (_lastLifecycleState == AppLifecycleState.paused &&
+        (state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive)) {
+      debugPrint('App resumed from background - refreshing jobs...');
+
+      // CRITICAL FIX: Re-fetch available jobs when app resumes
+      // WebSocket jobs are ephemeral and get lost when connection drops
+      final driverState = ref.read(driverProvider);
+      final driverId = driverState.profile?.id;
+
+      if (driverId != null) {
+        // Use microtask to avoid blocking UI
+        Future.microtask(() async {
+          final jobNotifier = ref.read(jobProvider.notifier);
+
+          // This method handles:
+          // 1. Re-fetching available jobs from REST API
+          // 2. Re-checking active delivery
+          // 3. Ensuring WebSocket reconnection
+          await jobNotifier.onAppResumed();
+        });
+      }
+    }
+
+    _lastLifecycleState = state;
   }
 
   Future<void> _initializeApp() async {
     try {
       final isAuth = await ApiService.isAuthenticated();
       if (!isAuth) {
-        debugPrint('🔐 No auth token found');
+        debugPrint('No auth token found');
         setState(() => _isInitializing = false);
         return;
       }
 
-      debugPrint('🔐 Auth token exists - Pre-loading data...');
+      debugPrint('Auth token exists - Pre-loading data...');
 
       // CRITICAL: Load profile FIRST before any other operations
       await ref.read(driverProvider.notifier).fetchProfile();
@@ -81,23 +125,23 @@ class _MyAppState extends ConsumerState<MyApp> {
       // CRITICAL FIX: Initialize WebSocket AFTER all data is loaded
       // and use addPostFrameCallback to ensure UI is built
       if (driverId != null) {
-        debugPrint('🔌 Scheduling WebSocket init for driver: $driverId');
+        debugPrint('Scheduling WebSocket init for driver: $driverId');
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             ref.read(jobProvider.notifier).initializeWebSocket(driverId);
           }
         });
       } else {
-        debugPrint('⚠️ No driver ID found, skipping WebSocket init');
+        debugPrint('No driver ID found, skipping WebSocket init');
       }
 
-      debugPrint('✅ App initialized successfully');
+      debugPrint('App initialized successfully');
 
       if (mounted) {
         setState(() => _isInitializing = false);
       }
     } catch (e) {
-      debugPrint('❌ Error in _initializeApp: $e');
+      debugPrint('Error in _initializeApp: $e');
       if (mounted) {
         setState(() {
           _isInitializing = false;
@@ -157,7 +201,7 @@ class _MyAppState extends ConsumerState<MyApp> {
                         color: AppColors.white, size: 64),
                     const SizedBox(height: 16),
                     Text(
-                      'Error de inicialización',
+                      'Error de inicializacion',
                       style: GoogleFonts.inter(
                         color: AppColors.white,
                         fontSize: 18,
