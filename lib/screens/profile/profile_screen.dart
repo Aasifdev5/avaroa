@@ -16,6 +16,7 @@ import '../../core/constants/app_config.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/driver_provider.dart';
 import '../../providers/documents_provider.dart';
+import '../../data/models/document.dart'; // 🔥 ADDED: for DocumentStatus enum
 import '../splash/splash_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -409,7 +410,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  /// ACTUALIZADO: Muestra modelo, año y placa del vehículo dinámicamente
   Widget _buildVehicleCard(dynamic profile) {
     final String vehicleType = profile?.vehicleType ?? 'CAR';
     final String? vehicleNumber = profile?.vehicleNumber;
@@ -417,7 +417,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final int? vehicleYear = profile?.vehicleYear;
     final vehicleInfo = _getVehicleInfo(vehicleType);
 
-    // Construir subtítulo con modelo y año si existen
     String vehicleSubtitle = vehicleInfo['capacity']!;
     if (vehicleModel != null && vehicleModel.isNotEmpty) {
       vehicleSubtitle = vehicleModel;
@@ -494,7 +493,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Nombre del tipo de vehículo
                     Text(
                       vehicleInfo['name']!,
                       style: GoogleFonts.inter(
@@ -504,7 +502,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    // Modelo y año (nuevo)
                     Text(
                       vehicleSubtitle,
                       style: GoogleFonts.inter(
@@ -513,7 +510,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // Placa del vehículo
                     if (vehicleNumber != null && vehicleNumber.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -572,7 +568,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ),
                       ),
                     const SizedBox(height: 10),
-                    // Tarifa
                     Text(
                       'Tarifa: ${AppConfig.ratePerMinute.toStringAsFixed(2)} ${AppConfig.currency}/min',
                       style: GoogleFonts.inter(
@@ -704,11 +699,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     IconData statusIcon;
     String statusText;
 
-    if (doc.status == DocumentStatus.verified) {
+    // 🔥 FIX: use doc.documentStatus (enum) instead of doc.status (string)
+    if (doc.documentStatus == DocumentStatus.verified) {
       statusColor = AppColors.success;
       statusIcon = Icons.check_circle_rounded;
       statusText = 'Verificado';
-    } else if (doc.status == DocumentStatus.pending) {
+    } else if (doc.documentStatus == DocumentStatus.pending) {
       statusColor = AppColors.warning;
       statusIcon = Icons.hourglass_top_rounded;
       statusText = 'Pendiente';
@@ -965,7 +961,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  /// Normaliza códigos de vehículo del backend a datos de visualización
   Map<String, String> _getVehicleInfo(String code) {
     final normalizedCode = code.toUpperCase().trim();
 

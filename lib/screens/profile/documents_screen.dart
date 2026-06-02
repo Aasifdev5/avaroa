@@ -1,4 +1,3 @@
-// lib/screens/profile/documents_screen.dart
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/file_picker_helper.dart';
+import '../../data/models/document.dart';
 import '../../providers/documents_provider.dart';
 import '../../widgets/common/bottom_sheet_picker.dart';
 import '../../widgets/common/file_preview_widget.dart';
@@ -157,14 +157,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   Widget _buildDocumentCard(
     BuildContext context,
     WidgetRef ref,
-    DriverDocument doc,
+    Document doc,
     int index,
   ) {
     final notifier = ref.read(documentProvider.notifier);
     final state = ref.watch(documentProvider);
 
-    // 🔥 FIX: only THIS document upload state
     final isUploadingThisDoc = state.uploadingDocumentId == doc.id;
+    final hasValidationError = doc.validationError != null;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
@@ -182,11 +182,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ---------------- HEADER ----------------
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: _getStatusColor(doc.status).withOpacity(0.05),
+              color: _getStatusColor(doc.documentStatus).withOpacity(0.05),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
@@ -196,12 +195,13 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: _getStatusColor(doc.status).withOpacity(0.15),
+                    color:
+                        _getStatusColor(doc.documentStatus).withOpacity(0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    _getStatusIcon(doc.status),
-                    color: _getStatusColor(doc.status),
+                    _getStatusIcon(doc.documentStatus),
+                    color: _getStatusColor(doc.documentStatus),
                     size: 24,
                   ),
                 ),
@@ -225,15 +225,15 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: _getStatusColor(doc.status),
+                              color: _getStatusColor(doc.documentStatus),
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            _getStatusText(doc.status),
+                            _getStatusText(doc.documentStatus),
                             style: GoogleFonts.inter(
-                              color: _getStatusColor(doc.status),
+                              color: _getStatusColor(doc.documentStatus),
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
                             ),
@@ -246,14 +246,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               ],
             ),
           ),
-
-          // ---------------- BODY ----------------
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // ---------------- EXISTING FILE ----------------
                 if (doc.url != null && !doc.hasPendingUpload) ...[
                   Text(
                     'Documento Actual',
@@ -273,8 +270,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // ---------------- PENDING FILE ----------------
                 if (doc.hasPendingUpload) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -328,13 +323,44 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // ---------------- UPLOAD PROGRESS (FIXED) ----------------
+                if (hasValidationError) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.red[50],
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red[200]!),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          color: Colors.red[600],
+                          size: 22,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            doc.validationError!,
+                            style: GoogleFonts.inter(
+                              color: Colors.red[700],
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (isUploadingThisDoc) ...[
                   LinearProgressIndicator(
                     backgroundColor: Colors.grey[200],
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(AppColors.brandBlue),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      AppColors.brandBlue,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -346,8 +372,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // ---------------- REJECTED ----------------
                 if (doc.isRejected && doc.rejectionReason != null) ...[
                   Container(
                     padding: const EdgeInsets.all(16),
@@ -390,8 +414,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // ---------------- EXPIRY ----------------
                 if (doc.expiryDate != null) ...[
                   Row(
                     children: [
@@ -409,27 +431,69 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // ---------------- BUTTONS ----------------
+                if (!doc.isVerified && !isUploadingThisDoc) ...[
+                  Row(
+                    children: [
+                      Icon(Icons.info_outline,
+                          size: 14, color: Colors.grey[400]),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Máximo 10 MB • JPG, JPEG, PNG o PDF',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: Colors.grey[500],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (doc.hasPendingUpload && !isUploadingThisDoc)
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: () async {
-                        final success = await notifier.uploadDocument(doc.id);
+                      onPressed: hasValidationError
+                          ? null
+                          : () async {
+                              final success =
+                                  await notifier.uploadDocument(doc.id);
 
-                        if (success && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Documento subido exitosamente',
-                                style: GoogleFonts.inter(),
-                              ),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
-                        }
-                      },
+                              if (success && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Documento subido exitosamente',
+                                      style: GoogleFonts.inter(),
+                                    ),
+                                    backgroundColor: AppColors.success,
+                                  ),
+                                );
+                              } else if (!success && context.mounted) {
+                                final uploadError =
+                                    ref.read(documentProvider).uploadError;
+                                if (uploadError != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        uploadError,
+                                        style: GoogleFonts.inter(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      backgroundColor: Colors.red[600],
+                                      duration: const Duration(seconds: 4),
+                                      behavior: SnackBarBehavior.floating,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      margin: const EdgeInsets.all(16),
+                                    ),
+                                  );
+                                  notifier.clearUploadError();
+                                }
+                              }
+                            },
                       icon: const Icon(Icons.cloud_upload_outlined),
                       label: Text(
                         'Subir Documento',
@@ -441,6 +505,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.brandBlue,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: Colors.grey[300],
+                        disabledForegroundColor: Colors.grey[500],
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
                     ),
@@ -478,8 +544,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     ).animate().fadeIn(delay: (100 * index).ms).slideY(begin: 0.2);
   }
 
-  void _showFilePicker(
-      BuildContext context, WidgetRef ref, DriverDocument doc) {
+  void _showFilePicker(BuildContext context, WidgetRef ref, Document doc) {
     BottomSheetPicker.show(
       context: context,
       title: 'Seleccionar archivo',
@@ -530,7 +595,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     );
   }
 
-  void _showFullScreenPreview(BuildContext context, DriverDocument doc) {
+  void _showFullScreenPreview(BuildContext context, Document doc) {
     showDialog(
       context: context,
       builder: (context) => Dialog(

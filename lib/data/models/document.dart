@@ -1,5 +1,4 @@
-// lib/models/document.dart
-import '../../core/enums/app_enums.dart';
+import '../../core/utils/file_picker_helper.dart';
 
 /// Document status enum for UI logic
 enum DocumentStatus { verified, pending, rejected }
@@ -12,8 +11,12 @@ class Document {
   final DocumentStatus documentStatus; // Enum status for UI
   final String? url;
   final DateTime? expiryDate;
-  final String? rejectionReason; // ADDED: Rejection reason
-  final DateTime? uploadedAt; // ADDED: Upload timestamp
+  final String? rejectionReason;
+  final DateTime? uploadedAt;
+
+  // UI-only fields for upload flow
+  final PickedFile? pendingFile;
+  final String? validationError;
 
   Document({
     required this.id,
@@ -25,6 +28,8 @@ class Document {
     this.expiryDate,
     this.rejectionReason,
     this.uploadedAt,
+    this.pendingFile,
+    this.validationError,
   });
 
   Document copyWith({
@@ -37,6 +42,8 @@ class Document {
     DateTime? expiryDate,
     String? rejectionReason,
     DateTime? uploadedAt,
+    PickedFile? pendingFile,
+    String? validationError,
   }) {
     return Document(
       id: id ?? this.id,
@@ -48,6 +55,8 @@ class Document {
       expiryDate: expiryDate ?? this.expiryDate,
       rejectionReason: rejectionReason ?? this.rejectionReason,
       uploadedAt: uploadedAt ?? this.uploadedAt,
+      pendingFile: pendingFile,
+      validationError: validationError,
     );
   }
 
@@ -55,12 +64,12 @@ class Document {
   bool get isVerified => documentStatus == DocumentStatus.verified;
   bool get isPending => documentStatus == DocumentStatus.pending;
   bool get isRejected => documentStatus == DocumentStatus.rejected;
+  bool get hasPendingUpload => pendingFile != null;
 
   /// Create from API response
   factory Document.fromJson(Map<String, dynamic> json) {
     final String statusStr = json['status'] ?? 'pending';
 
-    // Map string to enum
     DocumentStatus docStatus = DocumentStatus.pending;
     switch (statusStr) {
       case 'verified':
@@ -82,11 +91,11 @@ class Document {
       documentStatus: docStatus,
       url: json['url'],
       expiryDate: json['expiryDate'] != null
-          ? DateTime.parse(json['expiryDate'])
+          ? DateTime.tryParse(json['expiryDate'])
           : null,
       rejectionReason: json['rejectionReason'],
       uploadedAt: json['uploadedAt'] != null
-          ? DateTime.parse(json['uploadedAt'])
+          ? DateTime.tryParse(json['uploadedAt'])
           : null,
     );
   }

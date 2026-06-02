@@ -1,71 +1,19 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/api_constants.dart';
 import '../core/utils/dio_client.dart';
 import '../core/utils/file_picker_helper.dart';
-
-enum DocumentStatus { verified, pending, rejected }
-
-class DriverDocument {
-  final String id;
-  final String type;
-  final String name;
-  final DocumentStatus status;
-  final String? url;
-  final DateTime? expiryDate;
-  final String? rejectionReason;
-  final DateTime? uploadedAt;
-  final PickedFile? pendingFile;
-
-  DriverDocument({
-    required this.id,
-    required this.type,
-    required this.name,
-    required this.status,
-    this.url,
-    this.expiryDate,
-    this.rejectionReason,
-    this.uploadedAt,
-    this.pendingFile,
-  });
-
-  DriverDocument copyWith({
-    String? id,
-    String? type,
-    String? name,
-    DocumentStatus? status,
-    String? url,
-    DateTime? expiryDate,
-    String? rejectionReason,
-    DateTime? uploadedAt,
-    PickedFile? pendingFile,
-  }) {
-    return DriverDocument(
-      id: id ?? this.id,
-      type: type ?? this.type,
-      name: name ?? this.name,
-      status: status ?? this.status,
-      url: url ?? this.url,
-      expiryDate: expiryDate ?? this.expiryDate,
-      rejectionReason: rejectionReason ?? this.rejectionReason,
-      uploadedAt: uploadedAt ?? this.uploadedAt,
-      pendingFile: pendingFile,
-    );
-  }
-
-  bool get isVerified => status == DocumentStatus.verified;
-  bool get isPending => status == DocumentStatus.pending;
-  bool get isRejected => status == DocumentStatus.rejected;
-  bool get hasPendingUpload => pendingFile != null;
-}
+import '../data/models/document.dart';
 
 class DocumentState {
-  final List<DriverDocument> documents;
+  final List<Document> documents;
   final bool isLoading;
   final bool isUploading;
   final String? uploadingDocumentId;
   final String? error;
+  final String? uploadError;
   final String? uploadProgress;
 
   DocumentState({
@@ -74,15 +22,17 @@ class DocumentState {
     this.isUploading = false,
     this.uploadingDocumentId,
     this.error,
+    this.uploadError,
     this.uploadProgress,
   });
 
   DocumentState copyWith({
-    List<DriverDocument>? documents,
+    List<Document>? documents,
     bool? isLoading,
     bool? isUploading,
     String? uploadingDocumentId,
     String? error,
+    String? uploadError,
     String? uploadProgress,
   }) {
     return DocumentState(
@@ -91,6 +41,7 @@ class DocumentState {
       isUploading: isUploading ?? this.isUploading,
       uploadingDocumentId: uploadingDocumentId,
       error: error,
+      uploadError: uploadError,
       uploadProgress: uploadProgress,
     );
   }
@@ -107,7 +58,6 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
 
   DocumentNotifier() : super(DocumentState());
 
-  // 🔥 REQUIRED DOCUMENTS — adjust 'type' strings to match your backend exactly
   final List<Map<String, String>> _requiredDocuments = [
     {'type': 'id_card_front', 'name': 'Carnet de Identidad - Anverso'},
     {'type': 'id_card_back', 'name': 'Carnet de Identidad - Reverso'},
@@ -115,7 +65,7 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
     {'type': 'license_back', 'name': 'Licencia de Conducir - Reverso'},
     {'type': 'ruat', 'name': 'RUAT'},
     {'type': 'soat', 'name': 'SOAT'},
-    {'type': 'insurance', 'name': 'Seguro Vehicular'},
+    {'type': 'insurance_certificate', 'name': 'Seguro Vehicular'},
   ];
 
   DocumentStatus _mapStatus(String? status) {
@@ -136,15 +86,16 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
       final res = await _dio.get(ApiConstants.driverDocuments);
 
       if (res.data['success'] == true) {
-        final List data = res.data['data'] ?? [];
+        final List<dynamic> data = res.data['data'] ?? [];
 
-        // Parse backend documents
         final backendDocs = data.map((json) {
-          return DriverDocument(
+          final String statusStr = json['status'] ?? 'pending';
+          return Document(
             id: json['id'].toString(),
             type: json['type'] ?? '',
             name: json['name'] ?? 'Documento',
-            status: _mapStatus(json['status']),
+            status: statusStr,
+            documentStatus: _mapStatus(statusStr),
             url: json['url'],
             expiryDate: json['expiryDate'] != null
                 ? DateTime.tryParse(json['expiryDate'])
@@ -156,24 +107,23 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
           );
         }).toList();
 
-        // 🔥 MERGE: Use backend doc if present, otherwise create placeholder
-        final Map<String, DriverDocument> backendMap = {
+        final Map<String, Document> backendMap = {
           for (var d in backendDocs) d.type: d
         };
 
-        final List<DriverDocument> mergedDocs = _requiredDocuments.map((req) {
+        final List<Document> mergedDocs = _requiredDocuments.map((req) {
           final type = req['type']!;
           final name = req['name']!;
           return backendMap[type] ??
-              DriverDocument(
+              Document(
                 id: 'placeholder_$type',
                 type: type,
                 name: name,
-                status: DocumentStatus.pending,
+                status: 'pending',
+                documentStatus: DocumentStatus.pending,
               );
         }).toList();
 
-        // Append any extra documents returned by backend that aren't in required list
         for (final d in backendDocs) {
           if (!_requiredDocuments.any((r) => r['type'] == d.type)) {
             mergedDocs.add(d);
@@ -198,10 +148,23 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
     }
   }
 
-  void setPendingFile(String id, PickedFile file) {
+  void clearUploadError() {
+    state = state.copyWith(uploadError: null);
+  }
+
+  void setPendingFile(String id, PickedFile file) async {
+    final validationError = await _validateFile(file);
+
     state = state.copyWith(
+      uploadError: null,
       documents: state.documents.map((d) {
-        return d.id == id ? d.copyWith(pendingFile: file) : d;
+        if (d.id == id) {
+          return d.copyWith(
+            pendingFile: file,
+            validationError: validationError,
+          );
+        }
+        return d;
       }).toList(),
     );
   }
@@ -209,9 +172,37 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
   void removePendingFile(String id) {
     state = state.copyWith(
       documents: state.documents.map((d) {
-        return d.id == id ? d.copyWith(pendingFile: null) : d;
+        return d.id == id
+            ? d.copyWith(pendingFile: null, validationError: null)
+            : d;
       }).toList(),
     );
+  }
+
+  Future<String?> _validateFile(PickedFile pickedFile) async {
+    try {
+      final file = File(pickedFile.path);
+
+      if (!await file.exists()) {
+        return 'No se pudo acceder al archivo. Inténtalo de nuevo.';
+      }
+
+      final ext = pickedFile.path.toLowerCase().split('.').last;
+      const allowed = ['jpg', 'jpeg', 'png', 'pdf'];
+      if (!allowed.contains(ext)) {
+        return 'Formato .$ext no compatible. Convierte tu archivo a JPG, JPEG, PNG o PDF e inténtalo de nuevo.';
+      }
+
+      final bytes = await file.length();
+      const maxBytes = 10 * 1024 * 1024;
+      if (bytes > maxBytes) {
+        final mb = (bytes / (1024 * 1024)).toStringAsFixed(1);
+        return 'El archivo pesa $mb MB y supera el máximo de 10 MB. Comprime la imagen o elige un archivo más pequeño.';
+      }
+    } catch (e) {
+      return 'Error al leer el archivo: $e';
+    }
+    return null;
   }
 
   Future<bool> uploadDocument(
@@ -222,11 +213,16 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
 
     if (doc.pendingFile == null) return false;
 
+    if (doc.validationError != null) {
+      state = state.copyWith(uploadError: doc.validationError);
+      return false;
+    }
+
     state = state.copyWith(
       isUploading: true,
       uploadingDocumentId: id,
       uploadProgress: '0%',
-      error: null,
+      uploadError: null,
     );
 
     try {
@@ -252,18 +248,20 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
 
       final data = res.data['data'] ?? {};
 
-      // Backend returns real ID — replace placeholder ID if present
       state = state.copyWith(
         isUploading: false,
         uploadingDocumentId: null,
         uploadProgress: null,
+        uploadError: null,
         documents: state.documents.map((d) {
           if (d.id == id) {
             return d.copyWith(
               id: data['id']?.toString() ?? d.id,
-              status: _mapStatus(data['status']),
+              status: data['status'] ?? d.status,
+              documentStatus: _mapStatus(data['status']),
               url: data['url'],
               pendingFile: null,
+              validationError: null,
             );
           }
           return d;
@@ -276,7 +274,7 @@ class DocumentNotifier extends StateNotifier<DocumentState> {
         isUploading: false,
         uploadingDocumentId: null,
         uploadProgress: null,
-        error: e.toString(),
+        uploadError: 'Error al subir: $e',
       );
       return false;
     }
